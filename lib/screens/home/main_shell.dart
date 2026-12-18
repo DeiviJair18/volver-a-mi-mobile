@@ -1,0 +1,130 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/theme.dart';
+
+class MainShell extends StatelessWidget {
+  const MainShell({super.key, required this.navigationShell});
+
+  final StatefulNavigationShell navigationShell;
+
+  void _onTap(int index) {
+    navigationShell.goBranch(
+      index,
+      initialLocation: index == navigationShell.currentIndex,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final currentIndex = navigationShell.currentIndex;
+
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      body: navigationShell,
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          color: AppColors.surfaceLowest,
+          border: Border(top: BorderSide(color: AppColors.outlineVariant)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(
+              children: [
+                _NavItem(
+                  label: 'Inicio',
+                  icon: Icons.home_outlined,
+                  activeIcon: Icons.home_rounded,
+                  selected: currentIndex == 0,
+                  semanticsId: 'nav_tab_home',
+                  onTap: () => _onTap(0),
+                ),
+                _NavItem(
+                  label: 'Apoyo IA',
+                  icon: Icons.auto_awesome_outlined,
+                  activeIcon: Icons.auto_awesome_rounded,
+                  selected: currentIndex == 1,
+                  semanticsId: 'nav_tab_ai',
+                  onTap: () => _onTap(1),
+                ),
+                _NavItem(
+                  label: 'Comunidad',
+                  icon: Icons.group_outlined,
+                  activeIcon: Icons.group_rounded,
+                  selected: currentIndex == 2,
+                  semanticsId: 'nav_tab_community',
+                  onTap: () => _onTap(2),
+                ),
+                _NavItem(
+                  label: 'Perfil',
+                  icon: Icons.person_outline_rounded,
+                  activeIcon: Icons.person_rounded,
+                  selected: currentIndex == 3,
+                  semanticsId: 'nav_tab_profile',
+                  onTap: () => _onTap(3),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  const _NavItem({
+    required this.label,
+    required this.icon,
+    required this.activeIcon,
+    required this.selected,
+    required this.semanticsId,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final IconData activeIcon;
+  final bool selected;
+  final String semanticsId;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? AppColors.primary : AppColors.onSurfaceVariant;
+
+    return Expanded(
+      child: Semantics(
+        identifier: semanticsId,
+        label: label,
+        selected: selected,
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadii.regular),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(selected ? activeIcon : icon, color: color, size: 24),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: color,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
