@@ -9,6 +9,7 @@ import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/daily_checkin.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/challenges_provider.dart';
 import '../../providers/home_provider.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
@@ -50,18 +51,6 @@ class _HomeScreenState extends State<HomeScreen> {
     ('d', 'D'),
   ];
 
-  static const _miniChallenges = [
-    'Toma un vaso de agua y suelta los hombros por 30 segundos.',
-    'Escribe una cosa pequeña que hoy sí está bajo tu control.',
-    'Sal a caminar 10 minutos sin revisar mensajes ni redes.',
-    'Regálate 5 minutos de música tranquila antes de dormir.',
-    'Respira profundo tres veces cuando sientas ganas de mirar atrás.',
-    'Envía un mensaje cariñoso a alguien que suma paz a tu vida.',
-    'Haz una pausa breve y reconoce un avance de esta semana.',
-  ];
-
-  bool _miniChallengeDone = false;
-
   @override
   void initState() {
     super.initState();
@@ -72,6 +61,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (home.dailyMessage == null && !home.isLoading) {
           home.loadDashboard();
         }
+        context.read<ChallengesProvider>().load();
       });
     }
   }
@@ -86,11 +76,6 @@ class _HomeScreenState extends State<HomeScreen> {
   String _formatStartDate(DateTime? date) {
     if (date == null) return 'Hoy';
     return '${date.day} ${_shortMonthsEs[date.month - 1]}';
-  }
-
-  String get _todayMiniChallenge {
-    final index = DateTime.now().day % _miniChallenges.length;
-    return _miniChallenges[index];
   }
 
   Set<int> _checkedWeekdaysThisWeek(List<DailyCheckinModel> checkins) {
@@ -258,6 +243,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final home = context.watch<HomeProvider>();
+    final challenges = context.watch<ChallengesProvider>();
     final user = auth.user;
     final textTheme = Theme.of(context).textTheme;
 
@@ -265,6 +251,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final isUpcoming = daysUntilStart > 0;
     final dayNumber = (user?.daysSinceStart ?? home.dailyMessage?.dayNumber ?? 1)
         .clamp(1, 9999);
+    final challengeDay = isUpcoming ? 1 : dayNumber.clamp(1, 15);
+    final todayChallenge = challenges.challengeForDay(challengeDay);
+    final miniChallengeDone = challenges.isCompleted(challengeDay);
     final progressRatio = isUpcoming ? 0.08 : (dayNumber / 30).clamp(0.05, 1.0);
     final checkedWeekdays = _checkedWeekdaysThisWeek(home.checkins);
     final todayWeekday = DateTime.now().weekday;
@@ -684,95 +673,139 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   const SizedBox(height: AppSpacing.lg),
 
-                  // Compact "Mini reto del día" card with soft lime/mint accent
+                  // Compact "Mini reto del día" card synced with Mis Retos (ChallengesProvider)
                   Semantics(
                     identifier: 'card_mini_challenge',
                     label: 'Mini reto del día',
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.softMint,
+                    child: Material(
+                      color: AppColors.softMint,
+                      borderRadius: BorderRadius.circular(AppRadii.lg),
+                      child: InkWell(
                         borderRadius: BorderRadius.circular(AppRadii.lg),
-                        border: Border.all(
-                          color: AppColors.accentLime,
-                          width: 1.4,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Semantics(
-                            identifier: 'checkbox_mini_challenge',
-                            label: 'Completar mini reto del día',
-                            checked: _miniChallengeDone,
-                            child: Checkbox(
-                              value: _miniChallengeDone,
-                              activeColor: AppColors.onAccentLime,
-                              checkColor: AppColors.accentLime,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              onChanged: (value) {
-                                setState(
-                                  () => _miniChallengeDone = value ?? false,
-                                );
-                              },
+                        onTap: () => context.push('/home/challenges'),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 14,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(AppRadii.lg),
+                            border: Border.all(
+                              color: AppColors.accentLime,
+                              width: 1.4,
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
+                          child: Row(
+                            children: [
+                              Semantics(
+                                identifier: 'checkbox_mini_challenge',
+                                label: 'Completar mini reto del día',
+                                checked: miniChallengeDone,
+                                child: Checkbox(
+                                  value: miniChallengeDone,
+                                  activeColor: AppColors.onAccentLime,
+                                  checkColor: AppColors.accentLime,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  onChanged: (_) =>
+                                      challenges.toggleDay(challengeDay),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    Row(
+                                      children: [
+                                        Text(
+                                          'Mini reto del día',
+                                          style: textTheme.labelMedium
+                                              ?.copyWith(
+                                                color: AppColors.onAccentLime,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                        if (miniChallengeDone) ...[
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.accentLime,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppRadii.pill,
+                                                  ),
+                                            ),
+                                            child: Text(
+                                              '¡Hecho!',
+                                              style: textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color:
+                                                        AppColors.onAccentLime,
+                                                    fontSize: 11,
+                                                  ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
                                     Text(
-                                      'Mini reto del día',
-                                      style: textTheme.labelMedium?.copyWith(
-                                        color: AppColors.onAccentLime,
-                                        fontWeight: FontWeight.w700,
+                                      todayChallenge.description,
+                                      style: textTheme.bodyMedium?.copyWith(
+                                        color: AppColors.onSurface,
+                                        decoration: miniChallengeDone
+                                            ? TextDecoration.lineThrough
+                                            : null,
                                       ),
                                     ),
-                                    if (_miniChallengeDone) ...[
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.accentLime,
-                                          borderRadius: BorderRadius.circular(
-                                            AppRadii.pill,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          '¡Hecho!',
-                                          style: textTheme.labelSmall?.copyWith(
-                                            color: AppColors.onAccentLime,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
                                   ],
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  _todayMiniChallenge,
-                                  style: textTheme.bodyMedium?.copyWith(
-                                    color: AppColors.onSurface,
-                                    decoration: _miniChallengeDone
-                                        ? TextDecoration.lineThrough
-                                        : null,
+                              ),
+                              const SizedBox(width: 8),
+                              Semantics(
+                                identifier: 'btn_open_challenges',
+                                label: 'Ver todos mis retos',
+                                button: true,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.charcoal,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.pill,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'Mis retos',
+                                        style: textTheme.labelSmall?.copyWith(
+                                          color: AppColors.accentLime,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 2),
+                                      const Icon(
+                                        Icons.arrow_forward_rounded,
+                                        size: 13,
+                                        color: AppColors.accentLime,
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -950,6 +983,88 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+
+                  const SizedBox(height: AppSpacing.md),
+
+                  // Quick Access: "Historias y videos" (Inspiration preview)
+                  Semantics(
+                    identifier: 'card_quick_inspiration',
+                    label: 'Historias y videos: relatos reales y recursos recomendados',
+                    button: true,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [AppColors.primaryContainer, AppColors.softPeach],
+                        ),
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                        border: Border.all(color: AppColors.outlineVariant),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: AppColors.softShadow,
+                            blurRadius: 14,
+                            offset: Offset(0, 5),
+                          ),
+                        ],
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(AppRadii.lg),
+                          onTap: () => context.push('/home/inspiration'),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.surfaceLowest,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.play_lesson_rounded,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.md),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Historias y videos',
+                                        style: textTheme.titleMedium?.copyWith(
+                                          color: AppColors.onSurface,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Relatos reales y recursos recomendados',
+                                        style: textTheme.bodyMedium?.copyWith(
+                                          color: AppColors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: AppColors.primary,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ],

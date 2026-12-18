@@ -7,6 +7,7 @@ import 'core/api_client.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'providers/auth_provider.dart';
+import 'providers/challenges_provider.dart';
 import 'providers/chat_provider.dart';
 import 'providers/community_provider.dart';
 import 'providers/home_provider.dart';
@@ -88,6 +89,9 @@ class _VolverAMiAppState extends State<VolverAMiApp> {
         ChangeNotifierProvider<AuthProvider>.value(value: widget.authProvider),
         ChangeNotifierProvider<HomeProvider>(
           create: (_) => HomeProvider(widget.dailyProgressService),
+        ),
+        ChangeNotifierProvider<ChallengesProvider>(
+          create: (_) => ChallengesProvider()..load(),
         ),
         ChangeNotifierProvider<ChatProvider>(
           create: (_) => ChatProvider(widget.chatService),

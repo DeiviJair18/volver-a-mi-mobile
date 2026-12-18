@@ -7,6 +7,7 @@ class AppColors {
 
   // Brand palette from volver_a_m_sistema_de_dise_o.md
   static const Color primary = Color(0xFF5B5CE6);
+  static const Color indigoMid = Color(0xFF8B8CF2);
   static const Color onPrimary = Color(0xFFFFFFFF);
   static const Color primaryContainer = Color(0xFFEDE6FF);
   static const Color onPrimaryContainer = Color(0xFF1400A8);
@@ -38,9 +39,12 @@ class AppColors {
   static const Color error = Color(0xFFBA1A1A);
   static const Color onError = Color(0xFFFFFFFF);
 
+  static const Color charcoal = Color(0xFF1B1C20);
+  static const Color charcoalSurface = Color(0xFF272930);
   static const Color softPeach = Color(0xFFFFE8DC);
   static const Color softMint = Color(0xFFF1F7DE);
-  static const Color softShadow = Color(0x145B5CE6);
+  static const Color softShadow = Color(0x165B5CE6);
+  static const Color primaryShadow = Color(0x3D5B5CE6);
 }
 
 class AppSpacing {
@@ -205,13 +209,13 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.surface,
+        fillColor: AppColors.surfaceLowest,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
-          vertical: 14,
+          vertical: 15,
         ),
         hintStyle: textTheme.bodyMedium?.copyWith(
-          color: AppColors.onSurfaceVariant,
+          color: AppColors.outline,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadii.md),
@@ -219,7 +223,10 @@ class AppTheme {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadii.md),
-          borderSide: const BorderSide(color: AppColors.outlineVariant),
+          borderSide: const BorderSide(
+            color: AppColors.outlineVariant,
+            width: 1.2,
+          ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadii.md),

@@ -6,10 +6,12 @@ import '../providers/auth_provider.dart';
 import '../screens/ai_chat/ai_chat_screen.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/register_screen.dart';
+import '../screens/challenges/challenges_screen.dart';
 import '../screens/community/community_screen.dart';
 import '../screens/community/post_detail_screen.dart';
 import '../screens/home/home_screen.dart';
 import '../screens/home/main_shell.dart';
+import '../screens/inspiration/inspiration_screen.dart';
 import '../screens/onboarding/onboarding_basic_screen.dart';
 import '../screens/onboarding/onboarding_start_date_screen.dart';
 import '../screens/onboarding/onboarding_story_screen.dart';
@@ -95,6 +97,16 @@ GoRouter createAppRouter(AuthProvider authProvider) {
               GoRoute(
                 path: '/home',
                 builder: (context, state) => const HomeScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'challenges',
+                    builder: (context, state) => const ChallengesScreen(),
+                  ),
+                  GoRoute(
+                    path: 'inspiration',
+                    builder: (context, state) => const InspirationScreen(),
+                  ),
+                ],
               ),
             ],
           ),

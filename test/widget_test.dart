@@ -1,6 +1,6 @@
+import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:volver_a_mi_mobile/core/api_client.dart';
@@ -9,9 +9,13 @@ import 'package:volver_a_mi_mobile/models/daily_checkin.dart';
 import 'package:volver_a_mi_mobile/models/daily_message.dart';
 import 'package:volver_a_mi_mobile/models/user.dart';
 import 'package:volver_a_mi_mobile/providers/auth_provider.dart';
+import 'package:volver_a_mi_mobile/providers/challenges_provider.dart';
 import 'package:volver_a_mi_mobile/providers/home_provider.dart';
 import 'package:volver_a_mi_mobile/screens/auth/login_screen.dart';
+import 'package:volver_a_mi_mobile/screens/auth/register_screen.dart';
+import 'package:volver_a_mi_mobile/screens/challenges/challenges_screen.dart';
 import 'package:volver_a_mi_mobile/screens/home/home_screen.dart';
+import 'package:volver_a_mi_mobile/screens/inspiration/inspiration_screen.dart';
 import 'package:volver_a_mi_mobile/screens/onboarding/onboarding_start_date_screen.dart';
 import 'package:volver_a_mi_mobile/services/auth_service.dart';
 import 'package:volver_a_mi_mobile/services/daily_progress_service.dart';
@@ -79,8 +83,33 @@ void main() {
     expect(find.text('Ingresa tu contraseña.'), findsOneWidget);
   });
 
+  testWidgets('RegisterScreen uses concise non-truncated name hint', (
+    WidgetTester tester,
+  ) async {
+    final apiClient = buildTestApiClient();
+    final authProvider = AuthProvider(
+      authService: AuthService(apiClient),
+      onboardingService: OnboardingService(apiClient),
+      initialStatus: AuthStatus.unauthenticated,
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AuthProvider>.value(
+        value: authProvider,
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const RegisterScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Crea tu espacio seguro'), findsOneWidget);
+    expect(find.text('Tu nombre o apodo'), findsOneWidget);
+  });
+
   testWidgets(
-    'HomeScreen renders greeting, progress card, weekly row, mini challenge, and breathing access',
+    'HomeScreen renders greeting, progress card, weekly row, mini challenge, breathing and inspiration',
     (WidgetTester tester) async {
       final apiClient = buildTestApiClient();
       final now = DateTime.now();
@@ -113,12 +142,16 @@ void main() {
           DailyCheckinModel(id: 5, mood: 'en_calma', checkinDate: now),
         ],
       );
+      final challengesProvider = ChallengesProvider(enablePersistence: false);
 
       await tester.pumpWidget(
         MultiProvider(
           providers: [
             ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
             ChangeNotifierProvider<HomeProvider>.value(value: homeProvider),
+            ChangeNotifierProvider<ChallengesProvider>.value(
+              value: challengesProvider,
+            ),
           ],
           child: MaterialApp(
             theme: AppTheme.lightTheme,
@@ -136,9 +169,11 @@ void main() {
       expect(find.text('Mensaje del día'), findsOneWidget);
       expect(find.text('“Cada paso pequeño también cuenta.”'), findsOneWidget);
       expect(find.text('Mini reto del día'), findsOneWidget);
+      expect(find.text('Mis retos'), findsOneWidget);
       expect(find.text('Hablar con IA'), findsOneWidget);
       expect(find.text('Leer historias'), findsOneWidget);
       expect(find.text('Respirar 1 min'), findsOneWidget);
+      expect(find.text('Historias y videos'), findsOneWidget);
 
       // Toggle mini challenge checkbox
       final checkbox = find.byType(Checkbox);
@@ -171,12 +206,16 @@ void main() {
       initialUser: upcomingUser,
     );
     final homeProvider = HomeProvider(DailyProgressService(apiClient));
+    final challengesProvider = ChallengesProvider(enablePersistence: false);
 
     await tester.pumpWidget(
       MultiProvider(
         providers: [
           ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
           ChangeNotifierProvider<HomeProvider>.value(value: homeProvider),
+          ChangeNotifierProvider<ChallengesProvider>.value(
+            value: challengesProvider,
+          ),
         ],
         child: MaterialApp(
           theme: AppTheme.lightTheme,
@@ -188,6 +227,74 @@ void main() {
 
     expect(find.text('Próximo inicio'), findsOneWidget);
     expect(find.text('Tu proceso comienza en 4 días'), findsOneWidget);
+  });
+
+  testWidgets(
+    'ChallengesScreen renders charcoal milestones, Today card, 15-day grid and toggles today',
+    (WidgetTester tester) async {
+      final apiClient = buildTestApiClient();
+      final authProvider = AuthProvider(
+        authService: AuthService(apiClient),
+        onboardingService: OnboardingService(apiClient),
+        initialStatus: AuthStatus.authenticated,
+        initialUser: const UserModel(
+          id: 1,
+          name: 'Valeria QA',
+          email: 'qa@volverami.local',
+          daysSinceStart: 5,
+          daysUntilStart: 0,
+          hasOnboarding: true,
+        ),
+      );
+      final challengesProvider = ChallengesProvider(
+        initialCompletedDays: {1, 2},
+        enablePersistence: false,
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<ChallengesProvider>.value(
+              value: challengesProvider,
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const ChallengesScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Mis retos'), findsOneWidget);
+      expect(find.text('2/15 hechos'), findsOneWidget);
+      expect(find.text('Hoy · Día 5'), findsOneWidget);
+      expect(find.text('90'), findsOneWidget);
+      expect(find.text('Plan de 15 días'), findsOneWidget);
+
+      // Complete today's challenge via circular lime arrow button
+      await tester.tap(find.byIcon(Icons.arrow_forward_rounded));
+      await tester.pump();
+
+      expect(challengesProvider.isCompleted(5), isTrue);
+      expect(find.text('3/15 hechos'), findsOneWidget);
+    },
+  );
+
+  testWidgets('InspirationScreen renders upcoming preview message', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.lightTheme, home: const InspirationScreen()),
+    );
+    await tester.pump();
+
+    expect(find.text('Historias y videos'), findsOneWidget);
+    expect(
+      find.text('Próximamente: relatos reales y canales recomendados'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('OnboardingStartDateScreen allows selecting future date', (
