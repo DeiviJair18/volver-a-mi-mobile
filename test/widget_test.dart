@@ -1,6 +1,6 @@
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
 import 'package:volver_a_mi_mobile/core/api_client.dart';
@@ -12,6 +12,7 @@ import 'package:volver_a_mi_mobile/providers/auth_provider.dart';
 import 'package:volver_a_mi_mobile/providers/home_provider.dart';
 import 'package:volver_a_mi_mobile/screens/auth/login_screen.dart';
 import 'package:volver_a_mi_mobile/screens/home/home_screen.dart';
+import 'package:volver_a_mi_mobile/screens/onboarding/onboarding_start_date_screen.dart';
 import 'package:volver_a_mi_mobile/services/auth_service.dart';
 import 'package:volver_a_mi_mobile/services/daily_progress_service.dart';
 import 'package:volver_a_mi_mobile/services/onboarding_service.dart';
@@ -78,42 +79,98 @@ void main() {
     expect(find.text('Ingresa tu contraseña.'), findsOneWidget);
   });
 
-  testWidgets('HomeScreen renders greeting, progress card, and daily message', (
+  testWidgets(
+    'HomeScreen renders greeting, progress card, weekly row, mini challenge, and breathing access',
+    (WidgetTester tester) async {
+      final apiClient = buildTestApiClient();
+      final now = DateTime.now();
+      final sampleUser = UserModel(
+        id: 1,
+        name: 'Valeria QA',
+        email: 'qa@volverami.local',
+        journeyStartDate: DateTime(2026, 12, 7),
+        daysSinceStart: 12,
+        daysUntilStart: 0,
+        hasOnboarding: true,
+        onboardingCompletedAt: DateTime(2026, 12, 7),
+      );
+      final authProvider = AuthProvider(
+        authService: AuthService(apiClient),
+        onboardingService: OnboardingService(apiClient),
+        initialStatus: AuthStatus.authenticated,
+        initialUser: sampleUser,
+      );
+      final homeProvider = HomeProvider(
+        DailyProgressService(apiClient),
+        initialMessage: DailyMessageModel(
+          id: 10,
+          message: 'Cada paso pequeño también cuenta.',
+          messageDate: now,
+          isFavorite: true,
+          dayNumber: 12,
+        ),
+        initialCheckins: [
+          DailyCheckinModel(id: 5, mood: 'en_calma', checkinDate: now),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<HomeProvider>.value(value: homeProvider),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const HomeScreen(autoLoad: false),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Hola, Valeria'), findsOneWidget);
+      expect(find.text('En calma'), findsOneWidget);
+      expect(find.text('Día 12 de tu cambio'), findsOneWidget);
+      expect(find.text('Tu semana'), findsOneWidget);
+      expect(find.text('1/7 días'), findsOneWidget);
+      expect(find.text('Mensaje del día'), findsOneWidget);
+      expect(find.text('“Cada paso pequeño también cuenta.”'), findsOneWidget);
+      expect(find.text('Mini reto del día'), findsOneWidget);
+      expect(find.text('Hablar con IA'), findsOneWidget);
+      expect(find.text('Leer historias'), findsOneWidget);
+      expect(find.text('Respirar 1 min'), findsOneWidget);
+
+      // Toggle mini challenge checkbox
+      final checkbox = find.byType(Checkbox);
+      await tester.ensureVisible(checkbox);
+      await tester.tap(checkbox);
+      await tester.pump();
+      expect(find.text('¡Hecho!'), findsOneWidget);
+    },
+  );
+
+  testWidgets('HomeScreen displays friendly upcoming state when daysUntilStart > 0', (
     WidgetTester tester,
   ) async {
     final apiClient = buildTestApiClient();
-    final sampleUser = UserModel(
-      id: 1,
-      name: 'Valeria QA',
-      email: 'qa@volverami.local',
-      journeyStartDate: DateTime(2026, 12, 7),
-      daysSinceStart: 12,
+    final futureDate = DateTime.now().add(const Duration(days: 4));
+    final upcomingUser = UserModel(
+      id: 2,
+      name: 'Camila Paz',
+      email: 'camila@volverami.local',
+      journeyStartDate: futureDate,
+      daysSinceStart: 0,
+      daysUntilStart: 4,
       hasOnboarding: true,
-      onboardingCompletedAt: DateTime(2026, 12, 7),
+      onboardingCompletedAt: DateTime.now(),
     );
     final authProvider = AuthProvider(
       authService: AuthService(apiClient),
       onboardingService: OnboardingService(apiClient),
       initialStatus: AuthStatus.authenticated,
-      initialUser: sampleUser,
+      initialUser: upcomingUser,
     );
-    final homeProvider = HomeProvider(
-      DailyProgressService(apiClient),
-      initialMessage: DailyMessageModel(
-        id: 10,
-        message: 'Cada paso pequeño también cuenta.',
-        messageDate: DateTime(2026, 12, 18),
-        isFavorite: true,
-        dayNumber: 12,
-      ),
-      initialCheckins: [
-        DailyCheckinModel(
-          id: 5,
-          mood: 'en_calma',
-          checkinDate: DateTime(2026, 12, 18),
-        ),
-      ],
-    );
+    final homeProvider = HomeProvider(DailyProgressService(apiClient));
 
     await tester.pumpWidget(
       MultiProvider(
@@ -129,12 +186,38 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Hola, Valeria'), findsOneWidget);
-    expect(find.text('En calma'), findsOneWidget);
-    expect(find.text('Día 12 de tu cambio'), findsOneWidget);
-    expect(find.text('Mensaje del día'), findsOneWidget);
-    expect(find.text('“Cada paso pequeño también cuenta.”'), findsOneWidget);
-    expect(find.text('Hablar con IA'), findsOneWidget);
-    expect(find.text('Leer historias'), findsOneWidget);
+    expect(find.text('Próximo inicio'), findsOneWidget);
+    expect(find.text('Tu proceso comienza en 4 días'), findsOneWidget);
+  });
+
+  testWidgets('OnboardingStartDateScreen allows selecting future date', (
+    WidgetTester tester,
+  ) async {
+    final apiClient = buildTestApiClient();
+    final authProvider = AuthProvider(
+      authService: AuthService(apiClient),
+      onboardingService: OnboardingService(apiClient),
+      initialStatus: AuthStatus.authenticated,
+      initialUser: const UserModel(
+        id: 3,
+        name: 'Sofía',
+        email: 'sofia@volverami.local',
+        hasOnboarding: true,
+      ),
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AuthProvider>.value(
+        value: authProvider,
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const OnboardingStartDateScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Mi Día 1'), findsOneWidget);
+    expect(find.text('Empezar mi proceso'), findsOneWidget);
   });
 }

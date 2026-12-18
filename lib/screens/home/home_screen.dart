@@ -1,9 +1,13 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
+import '../../models/daily_checkin.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/home_provider.dart';
 import '../../widgets/app_button.dart';
@@ -36,6 +40,28 @@ class _HomeScreenState extends State<HomeScreen> {
     'dic',
   ];
 
+  static const _weekDays = [
+    ('l', 'L'),
+    ('m', 'M'),
+    ('x', 'X'),
+    ('j', 'J'),
+    ('v', 'V'),
+    ('s', 'S'),
+    ('d', 'D'),
+  ];
+
+  static const _miniChallenges = [
+    'Toma un vaso de agua y suelta los hombros por 30 segundos.',
+    'Escribe una cosa pequeña que hoy sí está bajo tu control.',
+    'Sal a caminar 10 minutos sin revisar mensajes ni redes.',
+    'Regálate 5 minutos de música tranquila antes de dormir.',
+    'Respira profundo tres veces cuando sientas ganas de mirar atrás.',
+    'Envía un mensaje cariñoso a alguien que suma paz a tu vida.',
+    'Haz una pausa breve y reconoce un avance de esta semana.',
+  ];
+
+  bool _miniChallengeDone = false;
+
   @override
   void initState() {
     super.initState();
@@ -60,6 +86,29 @@ class _HomeScreenState extends State<HomeScreen> {
   String _formatStartDate(DateTime? date) {
     if (date == null) return 'Hoy';
     return '${date.day} ${_shortMonthsEs[date.month - 1]}';
+  }
+
+  String get _todayMiniChallenge {
+    final index = DateTime.now().day % _miniChallenges.length;
+    return _miniChallenges[index];
+  }
+
+  Set<int> _checkedWeekdaysThisWeek(List<DailyCheckinModel> checkins) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final monday = today.subtract(Duration(days: today.weekday - 1));
+    final sunday = monday.add(const Duration(days: 6));
+
+    final result = <int>{};
+    for (final checkin in checkins) {
+      final rawDate = checkin.checkinDate ?? checkin.createdAt;
+      if (rawDate == null) continue;
+      final normalized = DateTime(rawDate.year, rawDate.month, rawDate.day);
+      if (!normalized.isBefore(monday) && !normalized.isAfter(sunday)) {
+        result.add(normalized.weekday); // 1=Mon .. 7=Sun
+      }
+    }
+    return result;
   }
 
   Future<void> _refresh() async {
@@ -196,6 +245,15 @@ class _HomeScreenState extends State<HomeScreen> {
     ).whenComplete(noteController.dispose);
   }
 
+  void _openBreathingModal() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const _BreathingExerciseModal(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
@@ -203,425 +261,880 @@ class _HomeScreenState extends State<HomeScreen> {
     final user = auth.user;
     final textTheme = Theme.of(context).textTheme;
 
+    final daysUntilStart = user?.daysUntilStart ?? 0;
+    final isUpcoming = daysUntilStart > 0;
     final dayNumber = (user?.daysSinceStart ?? home.dailyMessage?.dayNumber ?? 1)
         .clamp(1, 9999);
-    final progressRatio = (dayNumber / 30).clamp(0.05, 1.0);
+    final progressRatio = isUpcoming ? 0.08 : (dayNumber / 30).clamp(0.05, 1.0);
+    final checkedWeekdays = _checkedWeekdaysThisWeek(home.checkins);
+    final todayWeekday = DateTime.now().weekday;
 
-    return Scaffold(
-      backgroundColor: AppColors.surface,
-      body: SafeArea(
-        child: RefreshIndicator(
-          color: AppColors.primary,
-          onRefresh: _refresh,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.pageMargin,
-              AppSpacing.section,
-              AppSpacing.pageMargin,
-              AppSpacing.section,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Greeting Header + Mood Pill
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _greetingForTime(),
-                            style: textTheme.labelMedium?.copyWith(
-                              color: AppColors.onSurfaceVariant,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.darkStatusBar,
+      child: Scaffold(
+        backgroundColor: AppColors.surface,
+        body: SafeArea(
+          child: RefreshIndicator(
+            color: AppColors.primary,
+            onRefresh: _refresh,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.pageMargin,
+                AppSpacing.section,
+                AppSpacing.pageMargin,
+                AppSpacing.section,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Greeting Header + Mood Pill
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _greetingForTime(),
+                              style: textTheme.labelMedium?.copyWith(
+                                color: AppColors.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Hola, ${user?.firstName ?? 'tú'}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: textTheme.headlineLarge,
+                            const SizedBox(height: 2),
+                            Text(
+                              'Hola, ${user?.firstName ?? 'tú'}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.headlineLarge,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      MoodPill(
+                        moodValue: home.currentMood,
+                        onTap: _openMoodSheet,
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: AppSpacing.xl),
+
+                  // Primary Indigo Progress Card with small corner mascot
+                  Semantics(
+                    identifier: 'card_journey_progress',
+                    label: isUpcoming
+                        ? 'Tu proceso comienza en $daysUntilStart días'
+                        : 'Día $dayNumber de tu cambio',
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(AppRadii.xl),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: AppColors.softShadow,
+                            blurRadius: 20,
+                            offset: Offset(0, 8),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    MoodPill(
-                      moodValue: home.currentMood,
-                      onTap: _openMoodSheet,
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: AppSpacing.xl),
-
-                // Primary Indigo Progress Card with small corner mascot
-                Semantics(
-                  identifier: 'card_journey_progress',
-                  label: 'Día $dayNumber de tu cambio',
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(AppRadii.xl),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: AppColors.softShadow,
-                          blurRadius: 20,
-                          offset: Offset(0, 8),
-                        ),
-                      ],
-                    ),
-                    child: Stack(
-                      children: [
-                        const Positioned(
-                          top: 10,
-                          right: 10,
-                          child: MascotWidget(
-                            variant: MascotVariant.homeCorner,
-                            size: 72,
-                            animate: false,
+                      child: Stack(
+                        children: [
+                          const Positioned(
+                            top: 10,
+                            right: 10,
+                            child: MascotWidget(
+                              variant: MascotVariant.homeCorner,
+                              size: 72,
+                              animate: false,
+                            ),
                           ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(AppSpacing.pageMargin),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.only(right: 68),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                          Padding(
+                            padding: const EdgeInsets.all(
+                              AppSpacing.pageMargin,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 68),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.primaryContainer,
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadii.pill,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              isUpcoming
+                                                  ? Icons.schedule_rounded
+                                                  : Icons.auto_awesome_rounded,
+                                              size: 16,
+                                              color: AppColors.primary,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              isUpcoming
+                                                  ? 'Próximo inicio'
+                                                  : 'Tu proceso',
+                                              style: textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color: AppColors
+                                                        .onPrimaryContainer,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: AppSpacing.md),
+                                      Text(
+                                        isUpcoming
+                                            ? 'Tu proceso comienza en $daysUntilStart ${daysUntilStart == 1 ? 'día' : 'días'}'
+                                            : 'Día $dayNumber de tu cambio',
+                                        style: textTheme.displaySmall?.copyWith(
+                                          color: AppColors.onPrimary,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        isUpcoming
+                                            ? 'Mientras llega tu Día 1, ya puedes registrar cómo te sientes y conversar con tu IA.'
+                                            : 'Cada día que te eliges suma fuerza y claridad.',
+                                        style: textTheme.bodyMedium?.copyWith(
+                                          color: AppColors.onPrimary.withValues(
+                                            alpha: 0.92,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.lg),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.pill,
+                                  ),
+                                  child: LinearProgressIndicator(
+                                    value: progressRatio,
+                                    minHeight: 8,
+                                    backgroundColor: AppColors.onPrimary
+                                        .withValues(alpha: 0.2),
+                                    valueColor:
+                                        const AlwaysStoppedAnimation<Color>(
+                                          AppColors.accentLime,
+                                        ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.primaryContainer,
-                                        borderRadius: BorderRadius.circular(
-                                          AppRadii.pill,
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          const Icon(
-                                            Icons.auto_awesome_rounded,
-                                            size: 16,
-                                            color: AppColors.primary,
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            'Tu proceso',
-                                            style: textTheme.labelSmall
-                                                ?.copyWith(
-                                                  color: AppColors
-                                                      .onPrimaryContainer,
-                                                ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: AppSpacing.md),
                                     Text(
-                                      'Día $dayNumber de tu cambio',
-                                      style: textTheme.displaySmall?.copyWith(
+                                      'Inicio: ${_formatStartDate(user?.journeyStartDate)}',
+                                      style: textTheme.labelSmall?.copyWith(
                                         color: AppColors.onPrimary,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
                                       ),
                                     ),
-                                    const SizedBox(height: 6),
                                     Text(
-                                      'Cada día que te eliges suma fuerza y claridad.',
-                                      style: textTheme.bodyMedium?.copyWith(
-                                        color: AppColors.onPrimary.withValues(
-                                          alpha: 0.92,
-                                        ),
+                                      isUpcoming
+                                          ? 'Preparando tu Día 1'
+                                          : 'Meta 30 días',
+                                      style: textTheme.labelSmall?.copyWith(
+                                        color: AppColors.onPrimary,
                                       ),
                                     ),
                                   ],
                                 ),
-                              ),
-                              const SizedBox(height: AppSpacing.lg),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(
-                                  AppRadii.pill,
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: AppSpacing.lg),
+
+                  // Compact "Tu semana" 7-day check-in streak row
+                  Semantics(
+                    identifier: 'section_weekly_checkins',
+                    label: 'Tu semana de check-ins emocionales',
+                    child: AppCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 14,
+                      ),
+                      borderRadius: AppRadii.lg,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text('Tu semana', style: textTheme.titleMedium),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
                                 ),
-                                child: LinearProgressIndicator(
-                                  value: progressRatio,
-                                  minHeight: 8,
-                                  backgroundColor: AppColors.onPrimary
-                                      .withValues(alpha: 0.2),
-                                  valueColor:
-                                      const AlwaysStoppedAnimation<Color>(
-                                        AppColors.accentLime,
-                                      ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryContainer,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.pill,
+                                  ),
+                                ),
+                                child: Text(
+                                  '${checkedWeekdays.length}/7 días',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: AppColors.onPrimaryContainer,
+                                  ),
                                 ),
                               ),
-                              const SizedBox(height: 8),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    'Inicio: ${_formatStartDate(user?.journeyStartDate)}',
-                                    style: textTheme.labelSmall?.copyWith(
-                                      color: AppColors.onPrimary,
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: List.generate(_weekDays.length, (index) {
+                              final weekdayNumber = index + 1;
+                              final (code, letter) = _weekDays[index];
+                              final hasCheckin = checkedWeekdays.contains(
+                                weekdayNumber,
+                              );
+                              final isToday = weekdayNumber == todayWeekday;
+
+                              return Semantics(
+                                identifier: 'week_day_$code',
+                                label:
+                                    'Día $letter ${hasCheckin ? 'completado' : 'pendiente'}',
+                                child: Container(
+                                  width: 36,
+                                  height: 36,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: hasCheckin
+                                        ? AppColors.primary
+                                        : isToday
+                                        ? AppColors.primaryContainer
+                                        : AppColors.surface,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: isToday
+                                          ? AppColors.accentLime
+                                          : hasCheckin
+                                          ? AppColors.primary
+                                          : AppColors.outlineVariant,
+                                      width: isToday ? 2.2 : 1.0,
                                     ),
                                   ),
-                                  Text(
-                                    'Meta 30 días',
+                                  child: Text(
+                                    letter,
                                     style: textTheme.labelSmall?.copyWith(
-                                      color: AppColors.onPrimary,
+                                      color: hasCheckin
+                                          ? AppColors.onPrimary
+                                          : isToday
+                                          ? AppColors.onPrimaryContainer
+                                          : AppColors.onSurfaceVariant,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: AppSpacing.lg),
+
+                  // Coral Daily Message Card
+                  Semantics(
+                    identifier: 'card_daily_message',
+                    label: 'Mensaje del día',
+                    child: Container(
+                      padding: const EdgeInsets.all(AppSpacing.pageMargin),
+                      decoration: BoxDecoration(
+                        color: AppColors.secondary,
+                        borderRadius: BorderRadius.circular(AppRadii.xl),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: AppColors.softShadow,
+                            blurRadius: 16,
+                            offset: Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.wb_sunny_rounded,
+                                    color: AppColors.onSecondary,
+                                    size: 20,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Mensaje del día',
+                                    style: textTheme.labelMedium?.copyWith(
+                                      color: AppColors.onSecondary,
                                     ),
                                   ),
                                 ],
                               ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: AppSpacing.xl),
-
-                // Coral Daily Message Card
-                Semantics(
-                  identifier: 'card_daily_message',
-                  label: 'Mensaje del día',
-                  child: Container(
-                    padding: const EdgeInsets.all(AppSpacing.pageMargin),
-                    decoration: BoxDecoration(
-                      color: AppColors.secondary,
-                      borderRadius: BorderRadius.circular(AppRadii.xl),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: AppColors.softShadow,
-                          blurRadius: 16,
-                          offset: Offset(0, 6),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.wb_sunny_rounded,
-                                  color: AppColors.onSecondary,
-                                  size: 20,
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
                                 ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'Mensaje del día',
-                                  style: textTheme.labelMedium?.copyWith(
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceLowest.withValues(
+                                    alpha: 0.42,
+                                  ),
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.pill,
+                                  ),
+                                ),
+                                child: Text(
+                                  'Para ti',
+                                  style: textTheme.labelSmall?.copyWith(
                                     color: AppColors.onSecondary,
                                   ),
                                 ),
-                              ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          if (home.isLoading && home.dailyMessage == null)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: LinearProgressIndicator(
+                                color: AppColors.onSecondary,
+                                backgroundColor: Colors.white38,
+                              ),
+                            )
+                          else
+                            Text(
+                              '“${home.dailyMessage?.message ?? 'Hoy no tienes que tener todo resuelto; darte permiso de respirar ya es avanzar.'}”',
+                              style: textTheme.titleMedium?.copyWith(
+                                color: AppColors.onSecondary,
+                                height: 1.45,
+                              ),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceLowest.withValues(
-                                  alpha: 0.42,
-                                ),
-                                borderRadius: BorderRadius.circular(
-                                  AppRadii.pill,
-                                ),
-                              ),
-                              child: Text(
-                                'Para ti',
+                          const SizedBox(height: AppSpacing.md),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                isUpcoming
+                                    ? 'Preparado para acompañarte hoy'
+                                    : 'Guardado para tu día ${home.dailyMessage?.dayNumber ?? dayNumber}',
                                 style: textTheme.labelSmall?.copyWith(
                                   color: AppColors.onSecondary,
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        if (home.isLoading && home.dailyMessage == null)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 12),
-                            child: LinearProgressIndicator(
-                              color: AppColors.onSecondary,
-                              backgroundColor: Colors.white38,
-                            ),
-                          )
-                        else
-                          Text(
-                            '“${home.dailyMessage?.message ?? 'Hoy no tienes que tener todo resuelto; darte permiso de respirar ya es avanzar.'}”',
-                            style: textTheme.titleMedium?.copyWith(
-                              color: AppColors.onSecondary,
-                              height: 1.45,
-                            ),
-                          ),
-                        const SizedBox(height: AppSpacing.md),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              'Guardado para tu día ${home.dailyMessage?.dayNumber ?? dayNumber}',
-                              style: textTheme.labelSmall?.copyWith(
-                                color: AppColors.onSecondary,
-                              ),
-                            ),
-                            Semantics(
-                              identifier: 'btn_favorite_daily',
-                              label: (home.dailyMessage?.isFavorite ?? false)
-                                  ? 'Quitar de favoritos'
-                                  : 'Guardar mensaje del día en favoritos',
-                              button: true,
-                              child: IconButton(
-                                onPressed: home.dailyMessage == null
-                                    ? null
-                                    : () => home.toggleFavorite(),
-                                icon: Icon(
-                                  (home.dailyMessage?.isFavorite ?? false)
-                                      ? Icons.favorite_rounded
-                                      : Icons.favorite_border_rounded,
-                                  color: AppColors.onSecondary,
+                              Semantics(
+                                identifier: 'btn_favorite_daily',
+                                label: (home.dailyMessage?.isFavorite ?? false)
+                                    ? 'Quitar de favoritos'
+                                    : 'Guardar mensaje del día en favoritos',
+                                button: true,
+                                child: IconButton(
+                                  onPressed: home.dailyMessage == null
+                                      ? null
+                                      : () => home.toggleFavorite(),
+                                  icon: Icon(
+                                    (home.dailyMessage?.isFavorite ?? false)
+                                        ? Icons.favorite_rounded
+                                        : Icons.favorite_border_rounded,
+                                    color: AppColors.onSecondary,
+                                  ),
                                 ),
                               ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: AppSpacing.lg),
+
+                  // Compact "Mini reto del día" card with soft lime/mint accent
+                  Semantics(
+                    identifier: 'card_mini_challenge',
+                    label: 'Mini reto del día',
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.softMint,
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                        border: Border.all(
+                          color: AppColors.accentLime,
+                          width: 1.4,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Semantics(
+                            identifier: 'checkbox_mini_challenge',
+                            label: 'Completar mini reto del día',
+                            checked: _miniChallengeDone,
+                            child: Checkbox(
+                              value: _miniChallengeDone,
+                              activeColor: AppColors.onAccentLime,
+                              checkColor: AppColors.accentLime,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              onChanged: (value) {
+                                setState(
+                                  () => _miniChallengeDone = value ?? false,
+                                );
+                              },
                             ),
-                          ],
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      'Mini reto del día',
+                                      style: textTheme.labelMedium?.copyWith(
+                                        color: AppColors.onAccentLime,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    if (_miniChallengeDone) ...[
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.accentLime,
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadii.pill,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '¡Hecho!',
+                                          style: textTheme.labelSmall?.copyWith(
+                                            color: AppColors.onAccentLime,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _todayMiniChallenge,
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    color: AppColors.onSurface,
+                                    decoration: _miniChallengeDone
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  if (home.errorMessage != null) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      home.errorMessage!,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: AppColors.error,
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: AppSpacing.xl),
+
+                  // Quick Access Cards
+                  Text('Accesos rápidos', style: textTheme.titleMedium),
+                  const SizedBox(height: AppSpacing.md),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: AppCard(
+                            borderRadius: AppRadii.lg,
+                            padding: const EdgeInsets.all(16),
+                            semanticsId: 'card_quick_ai',
+                            semanticsLabel: 'Hablar con IA',
+                            onTap: () => context.go('/ai-chat'),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.primaryContainer,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.chat_bubble_outline_rounded,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.md),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Hablar con IA',
+                                      style: textTheme.titleMedium,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Desahógate ahora',
+                                      style: textTheme.bodyMedium?.copyWith(
+                                        color: AppColors.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: AppCard(
+                            borderRadius: AppRadii.lg,
+                            padding: const EdgeInsets.all(16),
+                            semanticsId: 'card_quick_community',
+                            semanticsLabel: 'Leer historias',
+                            onTap: () => context.go('/community'),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.secondaryContainer,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.forum_outlined,
+                                    color: AppColors.onSecondaryContainer,
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.md),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Leer historias',
+                                      style: textTheme.titleMedium,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'No estás solo/a',
+                                      style: textTheme.bodyMedium?.copyWith(
+                                        color: AppColors.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ],
                     ),
                   ),
-                ),
 
-                if (home.errorMessage != null) ...[
                   const SizedBox(height: AppSpacing.md),
-                  Text(
-                    home.errorMessage!,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: AppColors.error,
+
+                  // Quick Access: "Respirar 1 min" guided modal trigger
+                  AppCard(
+                    borderRadius: AppRadii.lg,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    color: AppColors.surfaceLow,
+                    semanticsId: 'card_quick_breathe',
+                    semanticsLabel: 'Respirar 1 min',
+                    onTap: _openBreathingModal,
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: const BoxDecoration(
+                            color: AppColors.surfaceLowest,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.air_rounded,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Respirar 1 min',
+                                style: textTheme.titleMedium?.copyWith(
+                                  color: AppColors.onTertiaryContainer,
+                                ),
+                              ),
+                              Text(
+                                'Pausa serena: inhala, sostén y exhala',
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: AppColors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: const BoxDecoration(
+                            color: AppColors.accentLime,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.play_arrow_rounded,
+                            color: AppColors.onAccentLime,
+                            size: 20,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
-
-                const SizedBox(height: AppSpacing.xl),
-
-                // Quick Access Cards
-                Text('Accesos rápidos', style: textTheme.titleMedium),
-                const SizedBox(height: AppSpacing.md),
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: AppCard(
-                          borderRadius: AppRadii.lg,
-                          padding: const EdgeInsets.all(16),
-                          semanticsId: 'card_quick_ai',
-                          semanticsLabel: 'Hablar con IA',
-                          onTap: () => context.go('/ai-chat'),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Container(
-                                width: 44,
-                                height: 44,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.primaryContainer,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.chat_bubble_outline_rounded,
-                                  color: AppColors.primary,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Hablar con IA',
-                                    style: textTheme.titleMedium,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Desahógate ahora',
-                                    style: textTheme.bodyMedium?.copyWith(
-                                      color: AppColors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: AppCard(
-                          borderRadius: AppRadii.lg,
-                          padding: const EdgeInsets.all(16),
-                          semanticsId: 'card_quick_community',
-                          semanticsLabel: 'Leer historias',
-                          onTap: () => context.go('/community'),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Container(
-                                width: 44,
-                                height: 44,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.secondaryContainer,
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.forum_outlined,
-                                  color: AppColors.onSecondaryContainer,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.md),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Leer historias',
-                                    style: textTheme.titleMedium,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'No estás solo/a',
-                                    style: textTheme.bodyMedium?.copyWith(
-                                      color: AppColors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _BreathingExerciseModal extends StatefulWidget {
+  const _BreathingExerciseModal();
+
+  @override
+  State<_BreathingExerciseModal> createState() =>
+      _BreathingExerciseModalState();
+}
+
+class _BreathingExerciseModalState extends State<_BreathingExerciseModal> {
+  static const int _totalSeconds = 60;
+  static const int _phaseSeconds = 4; // 4s inhala, 4s sostén, 4s exhala
+
+  Timer? _timer;
+  int _elapsedSeconds = 0;
+  bool _isRunning = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _startTimer();
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || !_isRunning) return;
+      setState(() {
+        if (_elapsedSeconds < _totalSeconds) {
+          _elapsedSeconds++;
+        } else {
+          _isRunning = false;
+          _timer?.cancel();
+        }
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  int get _remainingSeconds =>
+      (_totalSeconds - _elapsedSeconds).clamp(0, _totalSeconds);
+
+  int get _phaseIndex => (_elapsedSeconds ~/ _phaseSeconds) % 3;
+
+  String get _phaseTitle {
+    if (_remainingSeconds == 0) return '¡Muy bien! Pausa completada';
+    return switch (_phaseIndex) {
+      0 => 'Inhala suavemente...',
+      1 => 'Sostén el aire...',
+      _ => 'Exhala despacio...',
+    };
+  }
+
+  double get _mascotScale {
+    if (_remainingSeconds == 0) return 1.0;
+    return switch (_phaseIndex) {
+      0 => 1.12,
+      1 => 1.12,
+      _ => 0.94,
+    };
+  }
+
+  void _toggleOrRestart() {
+    setState(() {
+      if (_remainingSeconds == 0) {
+        _elapsedSeconds = 0;
+        _isRunning = true;
+        _startTimer();
+      } else {
+        _isRunning = !_isRunning;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final mins = (_remainingSeconds ~/ 60).toString().padLeft(2, '0');
+    final secs = (_remainingSeconds % 60).toString().padLeft(2, '0');
+
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [AppColors.primaryContainer, AppColors.surface],
+        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xl)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.pageMargin,
+        AppSpacing.lg,
+        AppSpacing.pageMargin,
+        MediaQuery.of(context).padding.bottom + AppSpacing.pageMargin,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: AppColors.tertiary.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Respirar 1 minuto', style: textTheme.headlineMedium),
+              Semantics(
+                identifier: 'btn_close_breathing',
+                label: 'Cerrar ejercicio de respiración',
+                button: true,
+                child: IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          AnimatedScale(
+            scale: _mascotScale,
+            duration: const Duration(milliseconds: 1400),
+            curve: Curves.easeInOut,
+            child: const MascotWidget(
+              variant: MascotVariant.transition,
+              size: 136,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Semantics(
+            identifier: 'label_breathing_phase',
+            label: _phaseTitle,
+            child: Text(
+              _phaseTitle,
+              textAlign: TextAlign.center,
+              style: textTheme.headlineMedium?.copyWith(
+                color: AppColors.primary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '$mins:$secs',
+            style: AppTheme.monoStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: AppColors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Ciclo 4 s inhala · 4 s sostén · 4 s exhala',
+            style: textTheme.bodyMedium?.copyWith(
+              color: AppColors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          AppButton(
+            label: _remainingSeconds == 0
+                ? 'Repetir minuto'
+                : (_isRunning ? 'Pausar' : 'Reanudar'),
+            semanticsId: 'btn_toggle_breathing',
+            onPressed: _toggleOrRestart,
+          ),
+        ],
       ),
     );
   }

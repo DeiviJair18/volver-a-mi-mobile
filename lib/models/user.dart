@@ -9,6 +9,7 @@ class UserModel {
     this.breakupTimeframe,
     this.journeyStartDate,
     this.daysSinceStart,
+    this.daysUntilStart = 0,
     this.hasOnboarding = false,
     this.onboardingCompletedAt,
     this.consentAcceptedAt,
@@ -24,6 +25,7 @@ class UserModel {
   final String? breakupTimeframe;
   final DateTime? journeyStartDate;
   final int? daysSinceStart;
+  final int daysUntilStart;
   final bool hasOnboarding;
   final DateTime? onboardingCompletedAt;
   final DateTime? consentAcceptedAt;
@@ -52,6 +54,7 @@ class UserModel {
       breakupTimeframe: json['breakup_timeframe'] as String?,
       journeyStartDate: _parseDateTime(json['journey_start_date']),
       daysSinceStart: _parseInt(json['days_since_start']),
+      daysUntilStart: _parseInt(json['days_until_start']) ?? 0,
       hasOnboarding: (json['has_onboarding'] as bool?) ?? (onboardingAt != null),
       onboardingCompletedAt: onboardingAt,
       consentAcceptedAt: _parseDateTime(json['consent_accepted_at']),
@@ -68,6 +71,7 @@ class UserModel {
     String? breakupTimeframe,
     DateTime? journeyStartDate,
     int? daysSinceStart,
+    int? daysUntilStart,
     bool? hasOnboarding,
     DateTime? onboardingCompletedAt,
     DateTime? consentAcceptedAt,
@@ -82,6 +86,7 @@ class UserModel {
       breakupTimeframe: breakupTimeframe ?? this.breakupTimeframe,
       journeyStartDate: journeyStartDate ?? this.journeyStartDate,
       daysSinceStart: daysSinceStart ?? this.daysSinceStart,
+      daysUntilStart: daysUntilStart ?? this.daysUntilStart,
       hasOnboarding: hasOnboarding ?? this.hasOnboarding,
       onboardingCompletedAt:
           onboardingCompletedAt ?? this.onboardingCompletedAt,

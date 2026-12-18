@@ -13,10 +13,12 @@ class JourneyStartResult {
   const JourneyStartResult({
     required this.journeyStartDate,
     required this.daysSinceStart,
+    this.daysUntilStart = 0,
   });
 
   final DateTime? journeyStartDate;
   final int daysSinceStart;
+  final int daysUntilStart;
 }
 
 class OnboardingService {
@@ -76,7 +78,10 @@ class OnboardingService {
           : date,
       daysSinceStart: (data['days_since_start'] is int)
           ? data['days_since_start'] as int
-          : int.tryParse('${data['days_since_start']}') ?? 1,
+          : int.tryParse('${data['days_since_start']}') ?? 0,
+      daysUntilStart: (data['days_until_start'] is int)
+          ? data['days_until_start'] as int
+          : int.tryParse('${data['days_until_start']}') ?? 0,
     );
   }
 

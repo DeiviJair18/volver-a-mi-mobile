@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AppColors {
   AppColors._();
@@ -37,6 +38,8 @@ class AppColors {
   static const Color error = Color(0xFFBA1A1A);
   static const Color onError = Color(0xFFFFFFFF);
 
+  static const Color softPeach = Color(0xFFFFE8DC);
+  static const Color softMint = Color(0xFFF1F7DE);
   static const Color softShadow = Color(0x145B5CE6);
 }
 
@@ -66,6 +69,22 @@ class AppRadii {
 
 class AppTheme {
   AppTheme._();
+
+  static const SystemUiOverlayStyle darkStatusBar = SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+    statusBarBrightness: Brightness.light,
+    systemNavigationBarColor: AppColors.surfaceLowest,
+    systemNavigationBarIconBrightness: Brightness.dark,
+  );
+
+  static const SystemUiOverlayStyle lightStatusBar = SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.light,
+    statusBarBrightness: Brightness.dark,
+    systemNavigationBarColor: AppColors.surfaceLowest,
+    systemNavigationBarIconBrightness: Brightness.dark,
+  );
 
   static TextStyle monoStyle({
     double fontSize = 12,

@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
@@ -168,10 +169,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _syncControllers();
     }
 
-    return Scaffold(
-      backgroundColor: AppColors.surface,
-      body: SafeArea(
-        child: RefreshIndicator(
+    final daysUntil = user?.daysUntilStart ?? 0;
+    final dayNumber = (user?.daysSinceStart ?? 1).clamp(1, 9999);
+    final statusBadgeText = daysUntil > 0 ? 'Empieza pronto' : 'Día $dayNumber';
+    final dayOneHint = daysUntil > 0
+        ? 'Empieza en $daysUntil ${daysUntil == 1 ? 'día' : 'días'} · ${_formatDate(user?.journeyStartDate)}'
+        : _formatDate(user?.journeyStartDate);
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.lightStatusBar,
+      child: Scaffold(
+        backgroundColor: AppColors.surface,
+        body: RefreshIndicator(
           color: AppColors.primary,
           onRefresh: () async {
             await auth.refreshMe();
@@ -180,236 +189,412 @@ class _ProfileScreenState extends State<ProfileScreen> {
           },
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(AppSpacing.pageMargin),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Mi perfil', style: textTheme.headlineLarge),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Gestiona tu información personal, tu contexto emocional y tu privacidad.',
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: AppColors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xl),
-
-                // User Summary Card
-                AppCard(
-                  padding: const EdgeInsets.all(AppSpacing.xl),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 28,
-                        backgroundColor: AppColors.primaryContainer,
-                        child: Text(
-                          user?.firstName.substring(0, 1).toUpperCase() ?? 'V',
-                          style: textTheme.headlineMedium?.copyWith(
-                            color: AppColors.onPrimaryContainer,
-                          ),
-                        ),
+                // Curved Indigo -> Lavender Gradient Header
+                Container(
+                  width: double.infinity,
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [AppColors.primary, AppColors.tertiary],
+                    ),
+                    borderRadius: BorderRadius.vertical(
+                      bottom: Radius.circular(AppRadii.header),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.softShadow,
+                        blurRadius: 18,
+                        offset: Offset(0, 6),
                       ),
-                      const SizedBox(width: AppSpacing.lg),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              user?.name ?? 'Usuario',
-                              style: textTheme.titleMedium,
-                            ),
-                            Text(
-                              user?.email ?? '',
-                              style: textTheme.bodyMedium?.copyWith(
-                                color: AppColors.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 4,
-                              children: [
-                                _MiniInfoPill(
-                                  text:
-                                      'Día ${(user?.daysSinceStart ?? 1).clamp(1, 9999)}',
+                    ],
+                  ),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.pageMargin,
+                        AppSpacing.lg,
+                        AppSpacing.pageMargin,
+                        AppSpacing.section,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Mi perfil',
+                                style: textTheme.headlineLarge?.copyWith(
+                                  color: AppColors.onPrimary,
                                 ),
-                                if (user?.age != null)
-                                  _MiniInfoPill(text: '${user!.age} años'),
-                                if (user?.breakupTimeframe != null)
-                                  _MiniInfoPill(
-                                    text: AppConstants.breakupLabel(
-                                      user!.breakupTimeframe,
+                              ),
+                              Semantics(
+                                identifier: 'badge_profile_day',
+                                label: statusBadgeText,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceLowest,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.pill,
                                     ),
                                   ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: AppSpacing.lg),
-
-                // Journey Start Date Card ("Mi Día 1")
-                AppCard(
-                  padding: const EdgeInsets.all(AppSpacing.xl),
-                  semanticsId: 'btn_edit_start_date',
-                  semanticsLabel: 'Cambiar fecha de inicio Mi Día 1',
-                  onTap: () => context.push('/profile/start-date'),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: const BoxDecoration(
-                          color: AppColors.primaryContainer,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.event_available_rounded,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Mi Día 1', style: textTheme.titleMedium),
-                            const SizedBox(height: 2),
-                            Text(
-                              _formatDate(user?.journeyStartDate),
-                              style: textTheme.bodyMedium?.copyWith(
-                                color: AppColors.onSurfaceVariant,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        width: 8,
+                                        height: 8,
+                                        decoration: const BoxDecoration(
+                                          color: AppColors.accentLime,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        statusBadgeText,
+                                        style: textTheme.labelSmall?.copyWith(
+                                          color: AppColors.onPrimaryContainer,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Icon(
-                        Icons.chevron_right_rounded,
-                        color: AppColors.onSurfaceVariant,
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: AppSpacing.lg),
-
-                // Editable Emotional Context Card
-                AppCard(
-                  padding: const EdgeInsets.all(AppSpacing.xl),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.lock_outline_rounded,
-                            color: AppColors.primary,
-                            size: 20,
+                            ],
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              'Mi ficha de contexto emocional',
-                              style: textTheme.titleMedium,
-                            ),
+                          const SizedBox(height: AppSpacing.lg),
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: AppColors.accentLime,
+                                    width: 2.5,
+                                  ),
+                                ),
+                                child: CircleAvatar(
+                                  radius: 28,
+                                  backgroundColor: AppColors.surfaceLowest,
+                                  child: Text(
+                                    user?.firstName
+                                            .substring(0, 1)
+                                            .toUpperCase() ??
+                                        'V',
+                                    style: textTheme.headlineMedium?.copyWith(
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.lg),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      user?.name ?? 'Usuario',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.titleMedium?.copyWith(
+                                        color: AppColors.onPrimary,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      user?.email ?? '',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textTheme.bodyMedium?.copyWith(
+                                        color: AppColors.onPrimary.withValues(
+                                          alpha: 0.88,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      children: [
+                                        if (user?.age != null)
+                                          _HeaderInfoPill(
+                                            text: '${user!.age} años',
+                                          ),
+                                        if (user?.breakupTimeframe != null)
+                                          _HeaderInfoPill(
+                                            text: AppConstants.breakupLabel(
+                                              user!.breakupTimeframe,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Estos datos privados están cifrados y guían tus mensajes diarios y el chat de apoyo.',
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: AppColors.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      if (auth.isContextLoading)
-                        const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(16),
-                            child: CircularProgressIndicator(
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        )
-                      else if (auth.userContext == null)
-                        Text(
-                          'Aún no tienes una ficha de contexto registrada.',
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: AppColors.onSurfaceVariant,
-                          ),
-                        )
-                      else ...[
-                        _ContextField(
-                          label: 'Situación actual',
-                          controller: _situationController,
-                          semanticsId: 'input_context_situation',
-                        ),
-                        _ContextField(
-                          label: 'Dificultad principal',
-                          controller: _difficultyController,
-                          semanticsId: 'input_context_difficulty',
-                        ),
-                        _ContextField(
-                          label: 'Pensamientos recurrentes',
-                          controller: _thoughtsController,
-                          semanticsId: 'input_context_thoughts',
-                        ),
-                        _ContextField(
-                          label: 'Detonantes (triggers)',
-                          controller: _triggersController,
-                          semanticsId: 'input_context_triggers',
-                        ),
-                        _ContextField(
-                          label: 'Necesidad emocional',
-                          controller: _needController,
-                          semanticsId: 'input_context_need',
-                        ),
-                        _ContextField(
-                          label: 'Mi objetivo',
-                          controller: _goalController,
-                          semanticsId: 'input_context_goal',
-                        ),
-                        _ContextField(
-                          label: 'Resumen de acompañamiento',
-                          controller: _summaryController,
-                          semanticsId: 'input_context_summary',
-                          maxLines: 3,
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        AppButton(
-                          label: 'Guardar cambios',
-                          semanticsId: 'btn_save_context',
-                          isLoading: auth.isLoading,
-                          onPressed: _saveContext,
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
                 ),
 
-                const SizedBox(height: AppSpacing.xl),
+                // Content sections on warm cream surface
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.pageMargin),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Journey Start Date Card ("Mi Día 1") with lavender accent
+                      AppCard(
+                        padding: const EdgeInsets.all(AppSpacing.xl),
+                        semanticsId: 'btn_edit_start_date',
+                        semanticsLabel: 'Cambiar fecha de inicio Mi Día 1',
+                        onTap: () => context.push('/profile/start-date'),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 48,
+                              height: 48,
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryContainer,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.regular,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.event_available_rounded,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Text(
+                                        'Mi Día 1',
+                                        style: textTheme.titleMedium,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: daysUntil > 0
+                                              ? AppColors.softPeach
+                                              : AppColors.primaryContainer,
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadii.pill,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          daysUntil > 0
+                                              ? 'En $daysUntil d'
+                                              : 'Día $dayNumber',
+                                          style: textTheme.labelSmall?.copyWith(
+                                            color: daysUntil > 0
+                                                ? AppColors.onSecondary
+                                                : AppColors.onPrimaryContainer,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    dayOneHint,
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: AppColors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              color: AppColors.primary,
+                            ),
+                          ],
+                        ),
+                      ),
 
-                // Session & Account Danger Actions
-                AppButton(
-                  label: 'Cerrar sesión',
-                  variant: AppButtonVariant.secondary,
-                  semanticsId: 'btn_logout',
-                  leading: const Icon(Icons.logout_rounded, size: 20),
-                  onPressed: auth.isLoading ? null : _logout,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                AppButton(
-                  label: 'Eliminar cuenta',
-                  variant: AppButtonVariant.danger,
-                  semanticsId: 'btn_delete_account',
-                  leading: const Icon(Icons.delete_forever_rounded, size: 20),
-                  onPressed: auth.isLoading ? null : _confirmDeleteAccount,
+                      const SizedBox(height: AppSpacing.lg),
+
+                      // Editable Emotional Context Card with soft peach & lavender accents
+                      AppCard(
+                        padding: const EdgeInsets.all(AppSpacing.xl),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.softPeach,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.sm,
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.lock_outline_rounded,
+                                    color: AppColors.onSecondary,
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Mi ficha de contexto emocional',
+                                        style: textTheme.titleMedium,
+                                      ),
+                                      Text(
+                                        'Privada y cifrada para guiar tu IA',
+                                        style: textTheme.labelSmall?.copyWith(
+                                          color: AppColors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryContainer.withValues(
+                                  alpha: 0.55,
+                                ),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.regular,
+                                ),
+                              ),
+                              child: Text(
+                                'Puedes ajustar cualquier campo cuando cambien tus metas o detonantes.',
+                                style: textTheme.bodyMedium?.copyWith(
+                                  fontSize: 13,
+                                  color: AppColors.onTertiaryContainer,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                            if (auth.isContextLoading)
+                              const Center(
+                                child: Padding(
+                                  padding: EdgeInsets.all(16),
+                                  child: CircularProgressIndicator(
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              )
+                            else if (auth.userContext == null)
+                              Text(
+                                'Aún no tienes una ficha de contexto registrada.',
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: AppColors.onSurfaceVariant,
+                                ),
+                              )
+                            else ...[
+                              _ContextField(
+                                label: 'Situación actual',
+                                controller: _situationController,
+                                semanticsId: 'input_context_situation',
+                              ),
+                              _ContextField(
+                                label: 'Dificultad principal',
+                                controller: _difficultyController,
+                                semanticsId: 'input_context_difficulty',
+                              ),
+                              _ContextField(
+                                label: 'Pensamientos recurrentes',
+                                controller: _thoughtsController,
+                                semanticsId: 'input_context_thoughts',
+                              ),
+                              _ContextField(
+                                label: 'Detonantes (triggers)',
+                                controller: _triggersController,
+                                semanticsId: 'input_context_triggers',
+                              ),
+                              _ContextField(
+                                label: 'Necesidad emocional',
+                                controller: _needController,
+                                semanticsId: 'input_context_need',
+                              ),
+                              _ContextField(
+                                label: 'Mi objetivo',
+                                controller: _goalController,
+                                semanticsId: 'input_context_goal',
+                              ),
+                              _ContextField(
+                                label: 'Resumen de acompañamiento',
+                                controller: _summaryController,
+                                semanticsId: 'input_context_summary',
+                                maxLines: 3,
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              AppButton(
+                                label: 'Guardar cambios',
+                                semanticsId: 'btn_save_context',
+                                isLoading: auth.isLoading,
+                                onPressed: _saveContext,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: AppSpacing.xl),
+
+                      // Session & Account Danger Actions
+                      AppButton(
+                        label: 'Cerrar sesión',
+                        variant: AppButtonVariant.secondary,
+                        semanticsId: 'btn_logout',
+                        leading: const Icon(Icons.logout_rounded, size: 20),
+                        onPressed: auth.isLoading ? null : _logout,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      AppButton(
+                        label: 'Eliminar cuenta',
+                        variant: AppButtonVariant.danger,
+                        semanticsId: 'btn_delete_account',
+                        leading: const Icon(
+                          Icons.delete_forever_rounded,
+                          size: 20,
+                        ),
+                        onPressed: auth.isLoading
+                            ? null
+                            : _confirmDeleteAccount,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -420,8 +605,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 }
 
-class _MiniInfoPill extends StatelessWidget {
-  const _MiniInfoPill({required this.text});
+class _HeaderInfoPill extends StatelessWidget {
+  const _HeaderInfoPill({required this.text});
 
   final String text;
 
@@ -430,13 +615,13 @@ class _MiniInfoPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.surfaceLow,
+        color: AppColors.surfaceLowest.withValues(alpha: 0.22),
         borderRadius: BorderRadius.circular(AppRadii.pill),
       ),
       child: Text(
         text,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: AppColors.onTertiaryContainer,
+          color: AppColors.onPrimary,
         ),
       ),
     );

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -79,7 +80,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
     final user = context.watch<AuthProvider>().user;
     final textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.lightStatusBar,
+      child: Scaffold(
       backgroundColor: AppColors.surface,
       body: Column(
         children: [
@@ -348,6 +351,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }
