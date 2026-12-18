@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme.dart';
@@ -97,7 +98,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Eliminar historia'),
-        content: const Text('Esta acción eliminará tu publicación definitivamente.'),
+        content: const Text(
+          'Esta acción eliminará tu publicación definitivamente.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -113,7 +116,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     );
 
     if (confirmed != true || !mounted) return;
-    final ok = await context.read<CommunityProvider>().deletePost(widget.postId);
+    final ok = await context.read<CommunityProvider>().deletePost(
+      widget.postId,
+    );
     if (!mounted) return;
     if (ok) {
       context.pop();
@@ -165,291 +170,558 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     );
   }
 
+  String _relativeTimeEs(DateTime? dateTime) {
+    if (dateTime == null) return 'Ahora';
+    final diff = DateTime.now().difference(dateTime.toLocal());
+    if (diff.inMinutes < 1) return 'Hace un momento';
+    if (diff.inMinutes < 60) return 'Hace ${diff.inMinutes} min';
+    if (diff.inHours < 24) return 'Hace ${diff.inHours} h';
+    if (diff.inDays == 1) return 'Hace 1 día';
+    return 'Hace ${diff.inDays} días';
+  }
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final post = _post;
+    final authorDisplayName = post == null
+        ? 'Historia'
+        : (post.isAnonymous ? 'Anónimo' : post.author.name);
+    final authorInitial = post == null
+        ? 'H'
+        : (post.isAnonymous ? 'A' : post.author.initial);
 
-    return Scaffold(
-      backgroundColor: AppColors.surface,
-      appBar: AppBar(
-        title: const Text('Historia'),
-        actions: [
-          if (post != null && post.isMine)
-            Semantics(
-              identifier: 'btn_detail_delete_post',
-              label: 'Eliminar publicación',
-              button: true,
-              child: IconButton(
-                onPressed: _deletePost,
-                icon: const Icon(
-                  Icons.delete_outline_rounded,
-                  color: AppColors.error,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.lightStatusBar,
+      child: Scaffold(
+        backgroundColor: AppColors.surface,
+        body: Column(
+          children: [
+            // Curved Indigo -> Lavender Header
+            Container(
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [AppColors.primary, AppColors.tertiary],
+                ),
+                borderRadius: BorderRadius.vertical(
+                  bottom: Radius.circular(AppRadii.header),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.softShadow,
+                    blurRadius: 16,
+                    offset: Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 20),
+                  child: Row(
+                    children: [
+                      Semantics(
+                        identifier: 'btn_back_post_detail',
+                        label: 'Volver a Comunidad',
+                        button: true,
+                        child: IconButton(
+                          onPressed: () => context.pop(),
+                          style: IconButton.styleFrom(
+                            backgroundColor: AppColors.surfaceLowest.withValues(
+                              alpha: 0.2,
+                            ),
+                            foregroundColor: AppColors.onPrimary,
+                          ),
+                          icon: const Icon(Icons.arrow_back_rounded),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Historia',
+                              style: textTheme.headlineMedium?.copyWith(
+                                color: AppColors.onPrimary,
+                              ),
+                            ),
+                            if (post != null)
+                              Text(
+                                'Compartida por $authorDisplayName',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: AppColors.onPrimary.withValues(
+                                    alpha: 0.88,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (post != null && post.isMine)
+                        Semantics(
+                          identifier: 'btn_detail_delete_post',
+                          label: 'Eliminar publicación',
+                          button: true,
+                          child: IconButton(
+                            onPressed: _deletePost,
+                            style: IconButton.styleFrom(
+                              backgroundColor: AppColors.surfaceLowest
+                                  .withValues(alpha: 0.2),
+                              foregroundColor: AppColors.onPrimary,
+                            ),
+                            icon: const Icon(Icons.delete_outline_rounded),
+                          ),
+                        ),
+                      if (post != null && !post.isMine)
+                        Semantics(
+                          identifier: 'btn_detail_report_post',
+                          label: 'Reportar publicación',
+                          button: true,
+                          child: IconButton(
+                            onPressed: _reportPost,
+                            style: IconButton.styleFrom(
+                              backgroundColor: AppColors.surfaceLowest
+                                  .withValues(alpha: 0.2),
+                              foregroundColor: AppColors.onPrimary,
+                            ),
+                            icon: const Icon(Icons.flag_outlined),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          if (post != null && !post.isMine)
-            Semantics(
-              identifier: 'btn_detail_report_post',
-              label: 'Reportar publicación',
-              button: true,
-              child: IconButton(
-                onPressed: _reportPost,
-                icon: const Icon(Icons.flag_outlined),
-              ),
-            ),
-        ],
-      ),
-      body: post == null
-          ? const Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
-            )
-          : Column(
-              children: [
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: _loadDetail,
-                    child: ListView(
-                      padding: const EdgeInsets.all(AppSpacing.pageMargin),
+
+            Expanded(
+              child: post == null
+                  ? const Center(
+                      child: CircularProgressIndicator(
+                        color: AppColors.primary,
+                      ),
+                    )
+                  : Column(
                       children: [
-                        AppCard(
-                          padding: const EdgeInsets.all(AppSpacing.xl),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  CircleAvatar(
-                                    radius: 20,
-                                    backgroundColor: post.isAnonymous
-                                        ? AppColors.primaryContainer
-                                        : AppColors.secondaryContainer,
-                                    child: Text(
-                                      post.author.initial,
-                                      style: textTheme.labelMedium?.copyWith(
-                                        color: post.isAnonymous
-                                            ? AppColors.onPrimaryContainer
-                                            : AppColors.onSecondaryContainer,
+                        Expanded(
+                          child: RefreshIndicator(
+                            color: AppColors.primary,
+                            onRefresh: _loadDetail,
+                            child: ListView(
+                              padding: const EdgeInsets.all(
+                                AppSpacing.pageMargin,
+                              ),
+                              children: [
+                                AppCard(
+                                  padding: const EdgeInsets.all(AppSpacing.xl),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          CircleAvatar(
+                                            radius: 20,
+                                            backgroundColor: post.isAnonymous
+                                                ? AppColors.primaryContainer
+                                                : AppColors.softPeach,
+                                            child: Text(
+                                              authorInitial,
+                                              style: textTheme.labelMedium
+                                                  ?.copyWith(
+                                                    color: post.isAnonymous
+                                                        ? AppColors
+                                                              .onPrimaryContainer
+                                                        : AppColors.onSecondary,
+                                                  ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  authorDisplayName,
+                                                  style: textTheme.titleMedium,
+                                                ),
+                                                Text(
+                                                  _relativeTimeEs(
+                                                    post.createdAt,
+                                                  ),
+                                                  style: textTheme.labelSmall
+                                                      ?.copyWith(
+                                                        color: AppColors
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ),
+                                      if (post.title != null &&
+                                          post.title!.trim().isNotEmpty) ...[
+                                        const SizedBox(height: AppSpacing.md),
+                                        Text(
+                                          post.title!,
+                                          style: textTheme.headlineMedium,
+                                        ),
+                                      ],
+                                      const SizedBox(height: AppSpacing.md),
+                                      Text(
+                                        post.content,
+                                        style: textTheme.bodyLarge,
+                                      ),
+                                      const SizedBox(height: AppSpacing.lg),
+                                      Row(
+                                        children: [
+                                          Semantics(
+                                            identifier: 'btn_detail_react',
+                                            label: 'Apoyar historia',
+                                            button: true,
+                                            child: ActionChip(
+                                              onPressed: _toggleReaction,
+                                              avatar: Icon(
+                                                post.reactedByMe
+                                                    ? Icons.favorite_rounded
+                                                    : Icons
+                                                          .favorite_border_rounded,
+                                                size: 18,
+                                                color: post.reactedByMe
+                                                    ? AppColors.onSecondary
+                                                    : AppColors.secondary,
+                                              ),
+                                              label: Text(
+                                                '${post.reactionsCount} apoyos',
+                                                style: textTheme.labelMedium
+                                                    ?.copyWith(
+                                                      color: post.reactedByMe
+                                                          ? AppColors
+                                                                .onSecondary
+                                                          : AppColors.onSurface,
+                                                    ),
+                                              ),
+                                              backgroundColor: post.reactedByMe
+                                                  ? AppColors.softPeach
+                                                  : AppColors.surface,
+                                              side: BorderSide(
+                                                color: post.reactedByMe
+                                                    ? AppColors.secondary
+                                                    : AppColors.outlineVariant,
+                                              ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                      AppRadii.pill,
+                                                    ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 8,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.surfaceLow,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppRadii.pill,
+                                                  ),
+                                            ),
+                                            child: Text(
+                                              '${post.commentsCount} comentarios',
+                                              style: textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color: AppColors
+                                                        .onTertiaryContainer,
+                                                  ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      post.author.name,
+                                ),
+                                const SizedBox(height: AppSpacing.xl),
+                                Row(
+                                  children: [
+                                    Text(
+                                      'Comentarios de apoyo',
                                       style: textTheme.titleMedium,
                                     ),
-                                  ),
-                                ],
-                              ),
-                              if (post.title != null &&
-                                  post.title!.trim().isNotEmpty) ...[
-                                const SizedBox(height: AppSpacing.md),
-                                Text(post.title!, style: textTheme.headlineMedium),
-                              ],
-                              const SizedBox(height: AppSpacing.md),
-                              Text(post.content, style: textTheme.bodyLarge),
-                              const SizedBox(height: AppSpacing.lg),
-                              Row(
-                                children: [
-                                  Semantics(
-                                    identifier: 'btn_detail_react',
-                                    label: 'Apoyar historia',
-                                    button: true,
-                                    child: ActionChip(
-                                      onPressed: _toggleReaction,
-                                      avatar: Icon(
-                                        post.reactedByMe
-                                            ? Icons.favorite_rounded
-                                            : Icons.favorite_border_rounded,
-                                        size: 18,
-                                        color: AppColors.secondary,
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
                                       ),
-                                      label: Text('${post.reactionsCount} apoyos'),
-                                      backgroundColor: AppColors.surface,
-                                      side: const BorderSide(
-                                        color: AppColors.outlineVariant,
-                                      ),
-                                      shape: RoundedRectangleBorder(
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primaryContainer,
                                         borderRadius: BorderRadius.circular(
                                           AppRadii.pill,
                                         ),
                                       ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Text(
-                                    '${post.commentsCount} comentarios',
-                                    style: textTheme.labelMedium?.copyWith(
-                                      color: AppColors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xl),
-                        Text('Comentarios', style: textTheme.titleMedium),
-                        const SizedBox(height: AppSpacing.md),
-                        if (_isLoading && post.comments.isEmpty)
-                          const Center(
-                            child: Padding(
-                              padding: EdgeInsets.all(16),
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          )
-                        else if (post.comments.isEmpty)
-                          Text(
-                            'Sé la primera persona en dejar palabras de apoyo.',
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: AppColors.onSurfaceVariant,
-                            ),
-                          )
-                        else
-                          ...post.comments.map((comment) {
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: AppCard(
-                                padding: const EdgeInsets.all(16),
-                                borderRadius: AppRadii.lg,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        CircleAvatar(
-                                          radius: 14,
-                                          backgroundColor: comment.isAnonymous
-                                              ? AppColors.primaryContainer
-                                              : AppColors.secondaryContainer,
-                                          child: Text(
-                                            comment.author.initial,
-                                            style: textTheme.labelSmall,
-                                          ),
+                                      child: Text(
+                                        '${post.comments.length}',
+                                        style: textTheme.labelSmall?.copyWith(
+                                          color: AppColors.onPrimaryContainer,
                                         ),
-                                        const SizedBox(width: 8),
-                                        Text(
-                                          comment.author.name,
-                                          style: textTheme.labelMedium,
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      comment.content,
-                                      style: textTheme.bodyMedium,
+                                      ),
                                     ),
                                   ],
                                 ),
-                              ),
-                            );
-                          }),
-                      ],
-                    ),
-                  ),
-                ),
-
-                // Comment composer
-                SafeArea(
-                  top: false,
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.pageMargin,
-                      10,
-                      AppSpacing.pageMargin,
-                      12,
-                    ),
-                    decoration: const BoxDecoration(
-                      color: AppColors.surfaceLowest,
-                      border: Border(
-                        top: BorderSide(color: AppColors.outlineVariant),
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Text(
-                              'Comentar como anónimo',
-                              style: textTheme.labelSmall?.copyWith(
-                                color: AppColors.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Semantics(
-                              identifier: 'switch_comment_anonymous',
-                              label: 'Comentar como anónimo',
-                              toggled: _commentAnonymous,
-                              child: Switch(
-                                value: _commentAnonymous,
-                                activeThumbColor: AppColors.onPrimary,
-                                activeTrackColor: AppColors.primary,
-                                onChanged: (v) =>
-                                    setState(() => _commentAnonymous = v),
-                              ),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Semantics(
-                                identifier: 'input_comment_content',
-                                label: 'Escribe un comentario de apoyo',
-                                textField: true,
-                                child: TextField(
-                                  controller: _commentController,
-                                  decoration: InputDecoration(
-                                    hintText: 'Deja unas palabras de apoyo...',
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 10,
-                                    ),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(
-                                        AppRadii.pill,
+                                const SizedBox(height: AppSpacing.md),
+                                if (_isLoading && post.comments.isEmpty)
+                                  const Center(
+                                    child: Padding(
+                                      padding: EdgeInsets.all(16),
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
                                       ),
                                     ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Semantics(
-                              identifier: 'btn_send_comment',
-                              label: 'Enviar comentario',
-                              button: true,
-                              child: IconButton.filled(
-                                onPressed: _isSubmittingComment
-                                    ? null
-                                    : _sendComment,
-                                style: IconButton.styleFrom(
-                                  backgroundColor: AppColors.primary,
-                                  foregroundColor: AppColors.onPrimary,
-                                ),
-                                icon: _isSubmittingComment
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: AppColors.onPrimary,
+                                  )
+                                else if (post.comments.isEmpty)
+                                  Container(
+                                    padding: const EdgeInsets.all(20),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surfaceLow,
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadii.lg,
+                                      ),
+                                      border: Border.all(
+                                        color: AppColors.outlineVariant,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Sé la primera persona en dejar palabras de apoyo.',
+                                      style: textTheme.bodyMedium?.copyWith(
+                                        color: AppColors.onTertiaryContainer,
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  ...post.comments.map((comment) {
+                                    final commentAuthorName =
+                                        comment.isAnonymous
+                                        ? 'Anónimo'
+                                        : comment.author.name;
+                                    final commentInitial = comment.isAnonymous
+                                        ? 'A'
+                                        : comment.author.initial;
+
+                                    return Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 10,
+                                      ),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(16),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.surfaceLowest,
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadii.lg,
+                                          ),
+                                          border: Border.all(
+                                            color: AppColors.outlineVariant,
+                                            width: 1.2,
+                                          ),
+                                          boxShadow: const [
+                                            BoxShadow(
+                                              color: AppColors.softShadow,
+                                              blurRadius: 10,
+                                              offset: Offset(0, 3),
+                                            ),
+                                          ],
                                         ),
-                                      )
-                                    : const Icon(Icons.send_rounded),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                CircleAvatar(
+                                                  radius: 15,
+                                                  backgroundColor:
+                                                      comment.isAnonymous
+                                                      ? AppColors
+                                                            .primaryContainer
+                                                      : AppColors.softPeach,
+                                                  child: Text(
+                                                    commentInitial,
+                                                    style: textTheme.labelSmall
+                                                        ?.copyWith(
+                                                          color:
+                                                              comment
+                                                                  .isAnonymous
+                                                              ? AppColors
+                                                                    .onPrimaryContainer
+                                                              : AppColors
+                                                                    .onSecondary,
+                                                        ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Expanded(
+                                                  child: Text(
+                                                    commentAuthorName,
+                                                    style: textTheme.labelMedium
+                                                        ?.copyWith(
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
+                                                  ),
+                                                ),
+                                                Text(
+                                                  _relativeTimeEs(
+                                                    comment.createdAt,
+                                                  ),
+                                                  style: textTheme.labelSmall
+                                                      ?.copyWith(
+                                                        color: AppColors
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 10),
+                                            Text(
+                                              comment.content,
+                                              style: textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                    color: AppColors.onSurface,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        // Comment composer
+                        SafeArea(
+                          top: false,
+                          child: Container(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.pageMargin,
+                              10,
+                              AppSpacing.pageMargin,
+                              12,
+                            ),
+                            decoration: const BoxDecoration(
+                              color: AppColors.surfaceLowest,
+                              border: Border(
+                                top: BorderSide(
+                                  color: AppColors.outlineVariant,
+                                ),
                               ),
                             ),
-                          ],
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      'Comentar como anónimo',
+                                      style: textTheme.labelSmall?.copyWith(
+                                        color: AppColors.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Semantics(
+                                      identifier: 'switch_comment_anonymous',
+                                      label: 'Comentar como anónimo',
+                                      toggled: _commentAnonymous,
+                                      child: Switch(
+                                        value: _commentAnonymous,
+                                        activeThumbColor: AppColors.onPrimary,
+                                        activeTrackColor: AppColors.primary,
+                                        onChanged: (v) => setState(
+                                          () => _commentAnonymous = v,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Semantics(
+                                        identifier: 'input_comment_content',
+                                        label:
+                                            'Escribe un comentario de apoyo',
+                                        textField: true,
+                                        child: TextField(
+                                          controller: _commentController,
+                                          decoration: InputDecoration(
+                                            hintText:
+                                                'Deja unas palabras de apoyo...',
+                                            contentPadding:
+                                                const EdgeInsets.symmetric(
+                                                  horizontal: 16,
+                                                  vertical: 10,
+                                                ),
+                                            border: OutlineInputBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppRadii.pill,
+                                                  ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Semantics(
+                                      identifier: 'btn_send_comment',
+                                      label: 'Enviar comentario',
+                                      button: true,
+                                      child: IconButton.filled(
+                                        onPressed: _isSubmittingComment
+                                            ? null
+                                            : _sendComment,
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: AppColors.primary,
+                                          foregroundColor: AppColors.onPrimary,
+                                        ),
+                                        icon: _isSubmittingComment
+                                            ? const SizedBox(
+                                                width: 18,
+                                                height: 18,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                      color:
+                                                          AppColors.onPrimary,
+                                                    ),
+                                              )
+                                            : const Icon(Icons.send_rounded),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ],
                     ),
-                  ),
-                ),
-              ],
             ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -227,6 +227,7 @@ class AuthProvider extends ChangeNotifier {
         _user = _user!.copyWith(
           journeyStartDate: result.journeyStartDate ?? date,
           daysSinceStart: result.daysSinceStart,
+          daysUntilStart: result.daysUntilStart,
         );
       }
       if (completeOnboardingFlow) {

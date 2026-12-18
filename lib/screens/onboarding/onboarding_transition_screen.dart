@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme.dart';
@@ -48,7 +49,9 @@ class _OnboardingTransitionScreenState
     final auth = context.watch<AuthProvider>();
     final textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.lightStatusBar,
+      child: Scaffold(
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
@@ -177,6 +180,7 @@ class _OnboardingTransitionScreenState
           ),
         ),
       ),
+    ),
     );
   }
 }

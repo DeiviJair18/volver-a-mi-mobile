@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme.dart';
@@ -175,7 +176,9 @@ class _CommunityScreenState extends State<CommunityScreen> {
     final community = context.watch<CommunityProvider>();
     final textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.lightStatusBar,
+      child: Scaffold(
       backgroundColor: AppColors.surface,
       body: Column(
         children: [
@@ -461,6 +464,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }

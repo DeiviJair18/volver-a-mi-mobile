@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme.dart';
@@ -51,7 +52,9 @@ class _OnboardingStoryScreenState extends State<OnboardingStoryScreen> {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.darkStatusBar,
+      child: Scaffold(
       backgroundColor: AppColors.surface,
       body: SafeArea(
         child: Padding(
@@ -201,6 +204,7 @@ class _OnboardingStoryScreenState extends State<OnboardingStoryScreen> {
           ),
         ),
       ),
+    ),
     );
   }
 }

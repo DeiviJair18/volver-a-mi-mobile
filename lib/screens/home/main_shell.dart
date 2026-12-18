@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme.dart';
 
@@ -15,57 +16,69 @@ class MainShell extends StatelessWidget {
     );
   }
 
+  SystemUiOverlayStyle _overlayForBranch(int index) {
+    // 0: Inicio (cream -> dark icons)
+    // 1: Apoyo IA (lavender gradient header -> light icons)
+    // 2: Comunidad (indigo header -> light icons)
+    // 3: Perfil (indigo/lavender gradient header -> light icons)
+    return index == 0 ? AppTheme.darkStatusBar : AppTheme.lightStatusBar;
+  }
+
   @override
   Widget build(BuildContext context) {
     final currentIndex = navigationShell.currentIndex;
+    final overlayStyle = _overlayForBranch(currentIndex);
 
-    return Scaffold(
-      backgroundColor: AppColors.surface,
-      body: navigationShell,
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.surfaceLowest,
-          border: Border(top: BorderSide(color: AppColors.outlineVariant)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                _NavItem(
-                  label: 'Inicio',
-                  icon: Icons.home_outlined,
-                  activeIcon: Icons.home_rounded,
-                  selected: currentIndex == 0,
-                  semanticsId: 'nav_tab_home',
-                  onTap: () => _onTap(0),
-                ),
-                _NavItem(
-                  label: 'Apoyo IA',
-                  icon: Icons.auto_awesome_outlined,
-                  activeIcon: Icons.auto_awesome_rounded,
-                  selected: currentIndex == 1,
-                  semanticsId: 'nav_tab_ai',
-                  onTap: () => _onTap(1),
-                ),
-                _NavItem(
-                  label: 'Comunidad',
-                  icon: Icons.group_outlined,
-                  activeIcon: Icons.group_rounded,
-                  selected: currentIndex == 2,
-                  semanticsId: 'nav_tab_community',
-                  onTap: () => _onTap(2),
-                ),
-                _NavItem(
-                  label: 'Perfil',
-                  icon: Icons.person_outline_rounded,
-                  activeIcon: Icons.person_rounded,
-                  selected: currentIndex == 3,
-                  semanticsId: 'nav_tab_profile',
-                  onTap: () => _onTap(3),
-                ),
-              ],
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: Scaffold(
+        backgroundColor: AppColors.surface,
+        body: navigationShell,
+        bottomNavigationBar: Container(
+          decoration: const BoxDecoration(
+            color: AppColors.surfaceLowest,
+            border: Border(top: BorderSide(color: AppColors.outlineVariant)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Row(
+                children: [
+                  _NavItem(
+                    label: 'Inicio',
+                    icon: Icons.home_outlined,
+                    activeIcon: Icons.home_rounded,
+                    selected: currentIndex == 0,
+                    semanticsId: 'nav_tab_home',
+                    onTap: () => _onTap(0),
+                  ),
+                  _NavItem(
+                    label: 'Apoyo IA',
+                    icon: Icons.auto_awesome_outlined,
+                    activeIcon: Icons.auto_awesome_rounded,
+                    selected: currentIndex == 1,
+                    semanticsId: 'nav_tab_ai',
+                    onTap: () => _onTap(1),
+                  ),
+                  _NavItem(
+                    label: 'Comunidad',
+                    icon: Icons.group_outlined,
+                    activeIcon: Icons.group_rounded,
+                    selected: currentIndex == 2,
+                    semanticsId: 'nav_tab_community',
+                    onTap: () => _onTap(2),
+                  ),
+                  _NavItem(
+                    label: 'Perfil',
+                    icon: Icons.person_outline_rounded,
+                    activeIcon: Icons.person_rounded,
+                    selected: currentIndex == 3,
+                    semanticsId: 'nav_tab_profile',
+                    onTap: () => _onTap(3),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
