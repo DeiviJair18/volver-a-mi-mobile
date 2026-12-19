@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/app_gradient_background.dart';
 import '../../widgets/mascot_widget.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -76,28 +77,22 @@ class _LoginScreenState extends State<LoginScreen> {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.darkStatusBar,
-      child: Scaffold(
-      backgroundColor: AppColors.surface,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Soft lavender top hero with mascot and brand pill
-              Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [AppColors.primaryContainer, AppColors.surface],
-                  ),
-                ),
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.pageMargin,
-                  AppSpacing.section,
-                  AppSpacing.pageMargin,
-                  AppSpacing.lg,
-                ),
+      child: AppGradientBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Soft lavender top hero with mascot and brand pill
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.pageMargin,
+                      AppSpacing.section,
+                      AppSpacing.pageMargin,
+                      AppSpacing.lg,
+                    ),
                 child: Column(
                   children: [
                     const MascotWidget(variant: MascotVariant.welcome),
@@ -341,7 +336,8 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       ),
-    ),
+        ),
+      ),
     );
   }
 }

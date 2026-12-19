@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../models/post.dart';
 import '../../providers/community_provider.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/app_gradient_background.dart';
 
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
@@ -178,26 +179,31 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.lightStatusBar,
-      child: Scaffold(
-      backgroundColor: AppColors.surface,
-      body: Column(
-        children: [
-          // Curved Indigo Header
-          Container(
-            width: double.infinity,
-            decoration: const BoxDecoration(
-              color: AppColors.primary,
-              borderRadius: BorderRadius.vertical(
-                bottom: Radius.circular(AppRadii.header),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.softShadow,
-                  blurRadius: 16,
-                  offset: Offset(0, 6),
+      child: AppGradientBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Column(
+            children: [
+              // Curved Indigo -> Lavender Gradient Header
+              Container(
+                width: double.infinity,
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [AppColors.primary, AppColors.indigoMid],
+                  ),
+                  borderRadius: BorderRadius.vertical(
+                    bottom: Radius.circular(AppRadii.header),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.softShadow,
+                      blurRadius: 16,
+                      offset: Offset(0, 6),
+                    ),
+                  ],
                 ),
-              ],
-            ),
             child: SafeArea(
               bottom: false,
               child: Padding(
@@ -464,7 +470,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
           ),
         ],
       ),
-    ),
+        ),
+      ),
     );
   }
 }

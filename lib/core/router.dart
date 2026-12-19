@@ -20,6 +20,7 @@ import '../screens/onboarding/onboarding_story_screen.dart';
 import '../screens/onboarding/onboarding_transition_screen.dart';
 import '../screens/profile/profile_screen.dart';
 import '../screens/story/story_book_screen.dart';
+import '../widgets/app_gradient_background.dart';
 import '../widgets/mascot_widget.dart';
 import 'theme.dart';
 
@@ -192,16 +193,10 @@ class _SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [AppColors.primaryContainer, AppColors.surface],
-          ),
-        ),
-        child: Center(
+    return AppGradientBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

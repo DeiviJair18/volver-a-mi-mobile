@@ -74,6 +74,27 @@ class AppRadii {
 class AppTheme {
   AppTheme._();
 
+  /// Soft atmospheric lilac-to-cream-to-lilac canvas matching Stitch v2 designs
+  /// so no screen feels like flat solid white/beige.
+  static const LinearGradient pageGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [
+      Color(0xFFE1D8FF),
+      AppColors.primaryContainer,
+      Color(0xFFFBF6EE),
+      Color(0xFFF1EAFF),
+    ],
+    stops: [0.0, 0.28, 0.68, 1.0],
+  );
+
+  /// Subtle gradient for modal bottom sheets.
+  static const LinearGradient sheetGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFFF4EEFF), AppColors.surface],
+  );
+
   static const SystemUiOverlayStyle darkStatusBar = SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.dark,

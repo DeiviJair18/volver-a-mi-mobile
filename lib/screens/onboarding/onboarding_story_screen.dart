@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/app_gradient_background.dart';
 import '../../widgets/curved_gradient_header.dart';
 
 class OnboardingStoryScreen extends StatefulWidget {
@@ -55,9 +56,10 @@ class _OnboardingStoryScreenState extends State<OnboardingStoryScreen> {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.lightStatusBar,
-      child: Scaffold(
-        backgroundColor: AppColors.surface,
-        body: Column(
+      child: AppGradientBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Curved Indigo/Lavender Header with Progress 2/3
@@ -259,6 +261,7 @@ class _OnboardingStoryScreenState extends State<OnboardingStoryScreen> {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

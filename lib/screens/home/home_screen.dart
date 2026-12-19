@@ -14,6 +14,7 @@ import '../../providers/challenges_provider.dart';
 import '../../providers/home_provider.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/app_gradient_background.dart';
 import '../../widgets/mascot_widget.dart';
 import '../../widgets/mood_pill.dart';
 
@@ -204,9 +205,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.darkStatusBar,
-      child: Scaffold(
-        backgroundColor: AppColors.surface,
-        body: SafeArea(
+      child: AppGradientBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(
           child: RefreshIndicator(
             color: AppColors.primary,
             onRefresh: _refresh,
@@ -1231,6 +1233,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           ),
         ),
+        ),
       ),
     );
   }
@@ -1281,7 +1284,11 @@ class _CheckinBottomSheetState extends State<_CheckinBottomSheet> {
     final home = context.watch<HomeProvider>();
     final textTheme = Theme.of(context).textTheme;
 
-    return Padding(
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: AppTheme.sheetGradient,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xl)),
+      ),
       padding: EdgeInsets.fromLTRB(
         AppSpacing.pageMargin,
         AppSpacing.xl,
@@ -1609,7 +1616,7 @@ class _LessonDetailSheet extends StatelessWidget {
         maxHeight: MediaQuery.of(context).size.height * 0.78,
       ),
       decoration: const BoxDecoration(
-        color: AppColors.surface,
+        gradient: AppTheme.sheetGradient,
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xl)),
       ),
       padding: EdgeInsets.fromLTRB(

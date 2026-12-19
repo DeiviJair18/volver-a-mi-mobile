@@ -14,6 +14,7 @@ import '../../providers/story_provider.dart';
 import '../../services/notification_service.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/app_gradient_background.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -274,9 +275,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.lightStatusBar,
-      child: Scaffold(
-        backgroundColor: AppColors.surface,
-        body: RefreshIndicator(
+      child: AppGradientBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: RefreshIndicator(
           color: AppColors.primary,
           onRefresh: () async {
             await auth.refreshMe();
@@ -834,6 +836,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ],
             ),
           ),
+        ),
         ),
       ),
     );

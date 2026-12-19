@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../models/message.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/chat_provider.dart';
+import '../../widgets/app_gradient_background.dart';
 import '../../widgets/mascot_widget.dart';
 
 class AiChatScreen extends StatefulWidget {
@@ -82,9 +83,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.lightStatusBar,
-      child: Scaffold(
-      backgroundColor: AppColors.surface,
-      body: Column(
+      child: AppGradientBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Column(
         children: [
           // Curved Lavender Header with Mascot Avatar
           Container(
@@ -351,7 +353,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
           ),
         ],
       ),
-    ),
+        ),
+      ),
     );
   }
 }

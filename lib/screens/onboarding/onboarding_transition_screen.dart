@@ -60,9 +60,10 @@ class _OnboardingTransitionScreenState
             colors: [
               AppColors.tertiary,
               AppColors.primaryContainer,
-              AppColors.surface,
+              Color(0xFFFBF6EE),
+              Color(0xFFF1EAFF),
             ],
-            stops: [0.0, 0.52, 1.0],
+            stops: [0.0, 0.45, 0.78, 1.0],
           ),
         ),
         child: SafeArea(

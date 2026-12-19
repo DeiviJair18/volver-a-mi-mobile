@@ -8,6 +8,7 @@ import '../../models/story_chapter.dart';
 import '../../providers/story_provider.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/app_gradient_background.dart';
 import '../../widgets/curved_gradient_header.dart';
 
 class StoryBookScreen extends StatefulWidget {
@@ -205,9 +206,10 @@ class _StoryBookScreenState extends State<StoryBookScreen> {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.lightStatusBar,
-      child: Scaffold(
-        backgroundColor: AppColors.surface,
-        body: Column(
+      child: AppGradientBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Column(
           children: [
             // Curved Indigo/Lavender Book Header
             CurvedGradientHeader(
@@ -405,6 +407,7 @@ class _StoryBookScreenState extends State<StoryBookScreen> {
                 ),
               ),
           ],
+        ),
         ),
       ),
     );

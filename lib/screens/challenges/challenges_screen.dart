@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/challenges_provider.dart';
+import '../../widgets/app_gradient_background.dart';
 import '../../widgets/curved_gradient_header.dart';
 
 class ChallengesScreen extends StatefulWidget {
@@ -45,9 +46,10 @@ class _ChallengesScreenState extends State<ChallengesScreen> {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.lightStatusBar,
-      child: Scaffold(
-        backgroundColor: AppColors.surface,
-        body: Column(
+      child: AppGradientBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Column(
           children: [
             // Curved Indigo/Lavender Header with translucent bubbles
             CurvedGradientHeader(
@@ -324,6 +326,7 @@ class _ChallengesScreenState extends State<ChallengesScreen> {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

@@ -9,6 +9,7 @@ import '../../models/inspiration_item.dart';
 import '../../providers/inspiration_provider.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/app_gradient_background.dart';
 import '../../widgets/curved_gradient_header.dart';
 
 class InspirationDetailScreen extends StatefulWidget {
@@ -91,9 +92,10 @@ class _InspirationDetailScreenState extends State<InspirationDetailScreen> {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.lightStatusBar,
-      child: Scaffold(
-        backgroundColor: AppColors.surface,
-        body: Column(
+      child: AppGradientBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Column(
           children: [
             CurvedGradientHeader(
               padding: const EdgeInsets.fromLTRB(16, 10, 20, 24),
@@ -232,6 +234,7 @@ class _InspirationDetailScreenState extends State<InspirationDetailScreen> {
                     ),
             ),
           ],
+        ),
         ),
       ),
     );
