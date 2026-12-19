@@ -8,6 +8,7 @@ import 'package:volver_a_mi_mobile/core/theme.dart';
 import 'package:volver_a_mi_mobile/models/daily_checkin.dart';
 import 'package:volver_a_mi_mobile/models/daily_message.dart';
 import 'package:volver_a_mi_mobile/models/inspiration_item.dart';
+import 'package:volver_a_mi_mobile/models/lesson.dart';
 import 'package:volver_a_mi_mobile/models/story_chapter.dart';
 import 'package:volver_a_mi_mobile/models/user.dart';
 import 'package:volver_a_mi_mobile/providers/auth_provider.dart';
@@ -138,15 +139,26 @@ void main() {
       );
       final homeProvider = HomeProvider(
         DailyProgressService(apiClient),
+        enableNotifications: false,
         initialMessage: DailyMessageModel(
           id: 10,
+          title: 'Amar también es dejar ir',
           message: 'Cada paso pequeño también cuenta.',
+          source: 'admin',
+          adminQuoteId: 1,
           messageDate: now,
           isFavorite: true,
           dayNumber: 12,
         ),
         initialCheckins: [
           DailyCheckinModel(id: 5, mood: 'en_calma', checkinDate: now),
+        ],
+        initialLessons: const [
+          LessonModel(
+            id: 7,
+            title: 'Límites con calma',
+            content: 'Puedes querer a alguien y aun así cuidar tu paz.',
+          ),
         ],
       );
       final challengesProvider = ChallengesProvider(enablePersistence: false);
@@ -174,7 +186,11 @@ void main() {
       expect(find.text('Tu semana'), findsOneWidget);
       expect(find.text('1/7 días'), findsOneWidget);
       expect(find.text('Mensaje del día'), findsOneWidget);
+      expect(find.text('Del creador'), findsOneWidget);
+      expect(find.text('Amar también es dejar ir'), findsOneWidget);
       expect(find.text('“Cada paso pequeño también cuenta.”'), findsOneWidget);
+      expect(find.text('Lecciones del creador'), findsOneWidget);
+      expect(find.text('Límites con calma'), findsOneWidget);
       expect(find.text('Mini reto del día'), findsOneWidget);
       expect(find.text('Mis retos'), findsOneWidget);
       expect(find.text('Hablar con IA'), findsOneWidget);
@@ -217,7 +233,10 @@ void main() {
       initialStatus: AuthStatus.authenticated,
       initialUser: upcomingUser,
     );
-    final homeProvider = HomeProvider(DailyProgressService(apiClient));
+    final homeProvider = HomeProvider(
+      DailyProgressService(apiClient),
+      enableNotifications: false,
+    );
     final challengesProvider = ChallengesProvider(enablePersistence: false);
 
     await tester.pumpWidget(

@@ -1,6 +1,7 @@
 import '../core/api_client.dart';
 import '../models/daily_checkin.dart';
 import '../models/daily_message.dart';
+import '../models/lesson.dart';
 
 class DailyProgressService {
   DailyProgressService(this._apiClient);
@@ -11,6 +12,17 @@ class DailyProgressService {
     final response = await _apiClient.get('/daily-message');
     final map = _extractObject(response.data);
     return DailyMessageModel.fromJson(map);
+  }
+
+  Future<List<LessonModel>> getLessons() async {
+    final response = await _apiClient.get('/lessons');
+    final data = response.data;
+    final rawList = data is Map<String, dynamic> ? data['data'] : data;
+    if (rawList is! List) return const [];
+    return rawList
+        .whereType<Map<String, dynamic>>()
+        .map(LessonModel.fromJson)
+        .toList();
   }
 
   Future<DailyMessageModel> toggleFavorite(int dailyMessageId) async {

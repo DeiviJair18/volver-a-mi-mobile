@@ -3,21 +3,29 @@ import 'package:flutter/foundation.dart';
 import '../core/api_client.dart';
 import '../models/daily_checkin.dart';
 import '../models/daily_message.dart';
+import '../models/lesson.dart';
 import '../services/daily_progress_service.dart';
+import '../services/notification_service.dart';
 
 class HomeProvider extends ChangeNotifier {
   HomeProvider(
     this._service, {
     DailyMessageModel? initialMessage,
     List<DailyCheckinModel> initialCheckins = const [],
+    List<LessonModel> initialLessons = const [],
+    this.enableNotifications = true,
   }) : _dailyMessage = initialMessage,
-       _checkins = List<DailyCheckinModel>.from(initialCheckins);
+       _checkins = List<DailyCheckinModel>.from(initialCheckins),
+       _lessons = List<LessonModel>.from(initialLessons);
 
   final DailyProgressService _service;
+  final bool enableNotifications;
 
   DailyMessageModel? _dailyMessage;
   List<DailyCheckinModel> _checkins;
+  List<LessonModel> _lessons;
   bool _isLoading = false;
+  bool _isSyncingUpdates = false;
   bool _isTogglingFavorite = false;
   bool _isSavingCheckin = false;
   String? _errorMessage;
@@ -25,6 +33,7 @@ class HomeProvider extends ChangeNotifier {
 
   DailyMessageModel? get dailyMessage => _dailyMessage;
   List<DailyCheckinModel> get checkins => List.unmodifiable(_checkins);
+  List<LessonModel> get lessons => List.unmodifiable(_lessons);
   bool get isLoading => _isLoading;
   bool get isTogglingFavorite => _isTogglingFavorite;
   bool get isSavingCheckin => _isSavingCheckin;
@@ -46,9 +55,11 @@ class HomeProvider extends ChangeNotifier {
   void reset() {
     _dailyMessage = null;
     _checkins = [];
+    _lessons = [];
     _errorMessage = null;
     _checkinErrorMessage = null;
     _isLoading = false;
+    _isSyncingUpdates = false;
     notifyListeners();
   }
 
@@ -61,9 +72,12 @@ class HomeProvider extends ChangeNotifier {
       final results = await Future.wait<dynamic>([
         _service.getTodayMessage(),
         _service.getCheckins(limit: 14),
+        _safeGetLessons(),
       ]);
       _dailyMessage = results[0] as DailyMessageModel;
       _checkins = _sortedCheckins(results[1] as List<DailyCheckinModel>);
+      _lessons = results[2] as List<LessonModel>;
+      await _notifyIfNewAdminContent();
     } on ApiException catch (e) {
       _errorMessage = e.message;
     } catch (_) {
@@ -72,6 +86,75 @@ class HomeProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  /// Lightweight background sync used on resume and periodic checks so new
+  /// admin quotes/lessons appear and trigger instant notifications cleanly.
+  Future<void> syncAdminUpdates() async {
+    if (_isLoading || _isSyncingUpdates) return;
+    _isSyncingUpdates = true;
+
+    try {
+      final results = await Future.wait<dynamic>([
+        _service.getTodayMessage(),
+        _safeGetLessons(),
+      ]);
+      final fetchedMessage = results[0] as DailyMessageModel;
+      final fetchedLessons = results[1] as List<LessonModel>;
+
+      final messageChanged =
+          _dailyMessage?.id != fetchedMessage.id ||
+          _dailyMessage?.message != fetchedMessage.message ||
+          _dailyMessage?.title != fetchedMessage.title ||
+          _dailyMessage?.source != fetchedMessage.source ||
+          _dailyMessage?.adminQuoteId != fetchedMessage.adminQuoteId ||
+          _dailyMessage?.isFavorite != fetchedMessage.isFavorite;
+
+      final lessonsChanged =
+          _lessons.length != fetchedLessons.length ||
+          (_lessons.isNotEmpty &&
+              fetchedLessons.isNotEmpty &&
+              (_lessons.first.id != fetchedLessons.first.id ||
+                  _lessons.first.content != fetchedLessons.first.content ||
+                  _lessons.first.title != fetchedLessons.first.title));
+
+      _dailyMessage = fetchedMessage;
+      _lessons = fetchedLessons;
+
+      if (messageChanged || lessonsChanged) {
+        notifyListeners();
+      }
+
+      await _notifyIfNewAdminContent();
+    } catch (_) {
+      // Keep current dashboard intact during silent syncs.
+    } finally {
+      _isSyncingUpdates = false;
+    }
+  }
+
+  Future<List<LessonModel>> _safeGetLessons() async {
+    try {
+      return await _service.getLessons();
+    } catch (_) {
+      return _lessons;
+    }
+  }
+
+  Future<void> _notifyIfNewAdminContent() async {
+    if (!enableNotifications) return;
+
+    final quote = _dailyMessage;
+    final latestLesson = _lessons.isNotEmpty ? _lessons.first : null;
+
+    await NotificationService.instance.notifyIfNewAdminContent(
+      quoteId: (quote != null && quote.isFromAdmin) ? quote.adminQuoteId : null,
+      quoteTitle: quote?.title,
+      quoteBody: quote?.message,
+      latestLessonId: latestLesson?.id,
+      lessonTitle: latestLesson?.displayTitle,
+      lessonBody: latestLesson?.content,
+    );
   }
 
   Future<void> toggleFavorite() async {

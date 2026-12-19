@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/daily_checkin.dart';
+import '../../models/lesson.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/challenges_provider.dart';
 import '../../providers/home_provider.dart';
@@ -25,7 +26,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static const _shortMonthsEs = [
     'ene',
     'feb',
@@ -51,19 +52,56 @@ class _HomeScreenState extends State<HomeScreen> {
     ('d', 'D'),
   ];
 
+  Timer? _updatesTimer;
+
   @override
   void initState() {
     super.initState();
     if (widget.autoLoad) {
+      WidgetsBinding.instance.addObserver(this);
+      _startUpdatesTimer();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         final home = context.read<HomeProvider>();
         if (home.dailyMessage == null && !home.isLoading) {
           home.loadDashboard();
+        } else {
+          home.syncAdminUpdates();
         }
         context.read<ChallengesProvider>().load();
       });
     }
+  }
+
+  void _startUpdatesTimer() {
+    _updatesTimer?.cancel();
+    _updatesTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+      if (!mounted) return;
+      context.read<HomeProvider>().syncAdminUpdates();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!widget.autoLoad) return;
+    if (state == AppLifecycleState.resumed) {
+      if (mounted) {
+        context.read<HomeProvider>().syncAdminUpdates();
+      }
+      _startUpdatesTimer();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _updatesTimer?.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _updatesTimer?.cancel();
+    if (widget.autoLoad) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
+    super.dispose();
   }
 
   String _greetingForTime() {
@@ -128,6 +166,20 @@ class _HomeScreenState extends State<HomeScreen> {
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => const _BreathingExerciseModal(),
+    );
+  }
+
+  void _openLessonSheet(LessonModel lesson) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _LessonDetailSheet(
+        lesson: lesson,
+        formattedDate: lesson.publishDate != null
+            ? _formatStartDate(lesson.publishDate)
+            : null,
+      ),
     );
   }
 
@@ -501,9 +553,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                 ),
                                 child: Text(
-                                  'Para ti',
+                                  (home.dailyMessage?.isFromAdmin ?? false)
+                                      ? 'Del creador'
+                                      : 'Para ti',
                                   style: textTheme.labelSmall?.copyWith(
                                     color: AppColors.onSecondary,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
@@ -518,7 +573,18 @@ class _HomeScreenState extends State<HomeScreen> {
                                 backgroundColor: Colors.white38,
                               ),
                             )
-                          else
+                          else ...[
+                            if (home.dailyMessage?.title != null &&
+                                home.dailyMessage!.title!.trim().isNotEmpty) ...[
+                              Text(
+                                home.dailyMessage!.title!.trim(),
+                                style: textTheme.titleMedium?.copyWith(
+                                  color: AppColors.onSecondary,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                            ],
                             Text(
                               '“${home.dailyMessage?.message ?? 'Hoy no tienes que tener todo resuelto; darte permiso de respirar ya es avanzar.'}”',
                               style: textTheme.titleMedium?.copyWith(
@@ -526,6 +592,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 height: 1.45,
                               ),
                             ),
+                          ],
                           const SizedBox(height: AppSpacing.md),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -701,6 +768,118 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                   ),
+
+                  if (home.lessons.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.xl),
+                    Semantics(
+                      identifier: 'section_creator_lessons',
+                      label: 'Lecciones del creador',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Lecciones del creador',
+                                style: textTheme.titleMedium,
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryContainer,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.pill,
+                                  ),
+                                ),
+                                child: Text(
+                                  '${home.lessons.length}',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: AppColors.onPrimaryContainer,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          ...home.lessons.take(5).map((lesson) {
+                            return Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.sm,
+                              ),
+                              child: AppCard(
+                                borderRadius: AppRadii.lg,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 14,
+                                ),
+                                semanticsId: 'card_lesson_${lesson.id}',
+                                semanticsLabel: lesson.displayTitle,
+                                onTap: () => _openLessonSheet(lesson),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Container(
+                                      width: 40,
+                                      height: 40,
+                                      decoration: const BoxDecoration(
+                                        color: AppColors.primaryContainer,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.lightbulb_outline_rounded,
+                                        color: AppColors.primary,
+                                        size: 20,
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.md),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            lesson.displayTitle,
+                                            style: textTheme.titleMedium,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            lesson.content,
+                                            style: textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  color: AppColors
+                                                      .onSurfaceVariant,
+                                                  height: 1.4,
+                                                ),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    const Padding(
+                                      padding: EdgeInsets.only(top: 8),
+                                      child: Icon(
+                                        Icons.chevron_right_rounded,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+                  ],
 
                   if (home.errorMessage != null) ...[
                     const SizedBox(height: AppSpacing.md),
@@ -1408,6 +1587,123 @@ class _BreathingExerciseModalState extends State<_BreathingExerciseModal> {
                 : (_isRunning ? 'Pausar' : 'Reanudar'),
             semanticsId: 'btn_toggle_breathing',
             onPressed: _toggleOrRestart,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LessonDetailSheet extends StatelessWidget {
+  const _LessonDetailSheet({required this.lesson, this.formattedDate});
+
+  final LessonModel lesson;
+  final String? formattedDate;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.78,
+      ),
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xl)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.pageMargin,
+        AppSpacing.lg,
+        AppSpacing.pageMargin,
+        MediaQuery.of(context).padding.bottom + AppSpacing.pageMargin,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.outlineVariant,
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryContainer,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.lightbulb_outline_rounded,
+                      size: 15,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      formattedDate != null
+                          ? 'Lección · $formattedDate'
+                          : 'Lección del creador',
+                      style: textTheme.labelSmall?.copyWith(
+                        color: AppColors.onPrimaryContainer,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              Semantics(
+                identifier: 'btn_close_lesson',
+                label: 'Cerrar lección',
+                button: true,
+                child: IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(lesson.displayTitle, style: textTheme.headlineMedium),
+          const SizedBox(height: AppSpacing.md),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Container(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceLowest,
+                  borderRadius: BorderRadius.circular(AppRadii.lg),
+                  border: Border.all(color: AppColors.outlineVariant),
+                ),
+                child: Text(
+                  lesson.content,
+                  style: textTheme.bodyLarge?.copyWith(
+                    color: AppColors.onSurface,
+                    height: 1.6,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          AppButton(
+            label: 'Entendido',
+            semanticsId: 'btn_lesson_done',
+            onPressed: () => Navigator.of(context).pop(),
           ),
         ],
       ),

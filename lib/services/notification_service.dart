@@ -33,9 +33,15 @@ class NotificationService {
   static final NotificationService instance = NotificationService._();
 
   static const int _dailyReminderId = 1001;
+  static const int _adminQuoteNotificationId = 2001;
+  static const int _adminLessonNotificationId = 2002;
   static const String _prefEnabledKey = 'volver_a_mi_daily_reminder_enabled';
   static const String _prefHourKey = 'volver_a_mi_daily_reminder_hour';
   static const String _prefMinuteKey = 'volver_a_mi_daily_reminder_minute';
+  static const String _prefLastNotifiedQuoteIdKey =
+      'volver_a_mi_last_notified_quote_id';
+  static const String _prefLastNotifiedLessonIdKey =
+      'volver_a_mi_last_notified_lesson_id';
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
@@ -212,6 +218,99 @@ class NotificationService {
       await _plugin.cancel(id: _dailyReminderId);
     } catch (_) {
       // Ignore cancel errors on unsupported runtimes.
+    }
+  }
+
+  Future<bool> showInstantNotification({
+    required int id,
+    required String title,
+    required String body,
+  }) async {
+    if (!isPlatformSupported) return false;
+    await initialize();
+
+    final granted = await requestPermission();
+    if (!granted) return false;
+
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        'volver_a_mi_admin_updates',
+        'Mensajes y lecciones del creador',
+        channelDescription:
+            'Avisos cuando el creador publica una nueva frase del día o una nueva lección.',
+        importance: Importance.high,
+        priority: Priority.high,
+      ),
+      iOS: DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      ),
+    );
+
+    try {
+      await _plugin.show(
+        id: id,
+        title: title,
+        body: body,
+        notificationDetails: details,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> notifyIfNewAdminContent({
+    int? quoteId,
+    String? quoteTitle,
+    String? quoteBody,
+    int? latestLessonId,
+    String? lessonTitle,
+    String? lessonBody,
+  }) async {
+    if (!isPlatformSupported) return;
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      if (quoteId != null &&
+          quoteId > 0 &&
+          quoteBody != null &&
+          quoteBody.trim().isNotEmpty) {
+        final lastQuoteId = prefs.getInt(_prefLastNotifiedQuoteIdKey);
+        if (lastQuoteId != quoteId) {
+          await prefs.setInt(_prefLastNotifiedQuoteIdKey, quoteId);
+          final title = (quoteTitle != null && quoteTitle.trim().isNotEmpty)
+              ? 'Mensaje del día · ${quoteTitle.trim()}'
+              : 'Nuevo mensaje del día';
+          await showInstantNotification(
+            id: _adminQuoteNotificationId,
+            title: title,
+            body: quoteBody.trim(),
+          );
+        }
+      }
+
+      if (latestLessonId != null &&
+          latestLessonId > 0 &&
+          lessonBody != null &&
+          lessonBody.trim().isNotEmpty) {
+        final lastLessonId = prefs.getInt(_prefLastNotifiedLessonIdKey);
+        if (lastLessonId != latestLessonId) {
+          await prefs.setInt(_prefLastNotifiedLessonIdKey, latestLessonId);
+          final title = (lessonTitle != null && lessonTitle.trim().isNotEmpty)
+              ? 'Nueva lección · ${lessonTitle.trim()}'
+              : 'Nueva lección del creador';
+          await showInstantNotification(
+            id: _adminLessonNotificationId,
+            title: title,
+            body: lessonBody.trim(),
+          );
+        }
+      }
+    } catch (_) {
+      // Keep dashboard smooth even if preferences/notifications fail.
     }
   }
 
