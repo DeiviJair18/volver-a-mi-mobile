@@ -23,7 +23,6 @@ class InspirationScreen extends StatefulWidget {
 class _InspirationScreenState extends State<InspirationScreen> {
   static const _filters = [
     (null, 'Todo', 'chip_inspiration_all'),
-    ('story', 'Relatos', 'chip_inspiration_story'),
     ('video', 'Videos', 'chip_inspiration_video'),
     ('channel', 'Canales', 'chip_inspiration_channel'),
   ];
@@ -42,12 +41,7 @@ class _InspirationScreenState extends State<InspirationScreen> {
     }
   }
 
-  Future<void> _handleOpenItem(InspirationItemModel item) async {
-    if (item.isStory) {
-      context.push('/home/inspiration/${item.id}', extra: item);
-      return;
-    }
-
+  Future<void> _openExternalLink(InspirationItemModel item) async {
     final rawUrl = (item.url ?? '').trim();
     final uri = Uri.tryParse(rawUrl);
     if (rawUrl.isEmpty || uri == null || !uri.hasScheme) {
@@ -84,8 +78,9 @@ class _InspirationScreenState extends State<InspirationScreen> {
   Widget build(BuildContext context) {
     final provider = context.watch<InspirationProvider>();
     final textTheme = Theme.of(context).textTheme;
-    final featured = provider.featuredItem;
-    final regularItems = provider.regularItems;
+    final items = provider.items
+        .where((i) => i.isVideo || i.isChannel)
+        .toList();
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.lightStatusBar,
@@ -119,7 +114,7 @@ class _InspirationScreenState extends State<InspirationScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Historias y videos',
+                          'Canales y Videos',
                           style: textTheme.headlineLarge?.copyWith(
                             color: AppColors.onPrimary,
                           ),
@@ -131,7 +126,7 @@ class _InspirationScreenState extends State<InspirationScreen> {
                   Padding(
                     padding: const EdgeInsets.only(left: 8),
                     child: Text(
-                      'Relatos reales, videos de calma y canales seleccionados para acompañarte.',
+                      'Videos de calma y canales seleccionados para acompañarte en tu proceso.',
                       style: textTheme.bodyMedium?.copyWith(
                         color: AppColors.onPrimary.withValues(alpha: 0.9),
                       ),
@@ -141,7 +136,7 @@ class _InspirationScreenState extends State<InspirationScreen> {
               ),
             ),
 
-            // Filter Pill Chips
+            // Filter Pill Chips (Todo / Videos / Canales)
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.pageMargin,
@@ -193,17 +188,11 @@ class _InspirationScreenState extends State<InspirationScreen> {
               ),
             ),
 
-            // Content Body
             Expanded(
               child: RefreshIndicator(
                 color: AppColors.primary,
                 onRefresh: provider.loadItems,
-                child: _buildBody(
-                  context,
-                  provider: provider,
-                  featured: featured,
-                  regularItems: regularItems,
-                ),
+                child: _buildBody(context, provider: provider, items: items),
               ),
             ),
           ],
@@ -215,18 +204,17 @@ class _InspirationScreenState extends State<InspirationScreen> {
   Widget _buildBody(
     BuildContext context, {
     required InspirationProvider provider,
-    required InspirationItemModel? featured,
-    required List<InspirationItemModel> regularItems,
+    required List<InspirationItemModel> items,
   }) {
     final textTheme = Theme.of(context).textTheme;
 
-    if (provider.isLoading && provider.items.isEmpty) {
+    if (provider.isLoading && items.isEmpty) {
       return const Center(
         child: CircularProgressIndicator(color: AppColors.primary),
       );
     }
 
-    if (provider.errorMessage != null && provider.items.isEmpty) {
+    if (provider.errorMessage != null && items.isEmpty) {
       return ListView(
         padding: const EdgeInsets.all(AppSpacing.pageMargin),
         children: [
@@ -259,7 +247,7 @@ class _InspirationScreenState extends State<InspirationScreen> {
       );
     }
 
-    if (provider.items.isEmpty) {
+    if (items.isEmpty) {
       return ListView(
         padding: const EdgeInsets.all(AppSpacing.pageMargin),
         children: [
@@ -275,20 +263,20 @@ class _InspirationScreenState extends State<InspirationScreen> {
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
-                    Icons.auto_stories_rounded,
+                    Icons.ondemand_video_rounded,
                     color: AppColors.primary,
                     size: 28,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(
-                  'Aún no hay contenidos en esta categoría',
+                  'Aún no hay videos o canales en este filtro',
                   textAlign: TextAlign.center,
                   style: textTheme.titleMedium,
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Vuelve pronto o explora otro filtro para descubrir relatos y recursos.',
+                  'Agrega enlaces desde el Panel Admin para verlos aquí automáticamente.',
                   textAlign: TextAlign.center,
                   style: textTheme.bodyMedium?.copyWith(
                     color: AppColors.onSurfaceVariant,
@@ -301,43 +289,28 @@ class _InspirationScreenState extends State<InspirationScreen> {
       );
     }
 
-    return ListView(
+    return ListView.separated(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.pageMargin,
         AppSpacing.sm,
         AppSpacing.pageMargin,
         AppSpacing.section,
       ),
-      children: [
-        if (featured != null) ...[
-          _FeaturedInspirationCard(
-            item: featured,
-            onTap: () => _handleOpenItem(featured),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-        ],
-        if (regularItems.isNotEmpty) ...[
-          if (featured != null) ...[
-            Text('Más para explorar', style: textTheme.titleMedium),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          ...regularItems.map(
-            (item) => Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: _InspirationItemCard(
-                item: item,
-                onTap: () => _handleOpenItem(item),
-              ),
-            ),
-          ),
-        ],
-      ],
+      itemCount: items.length,
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+      itemBuilder: (context, index) {
+        final item = items[index];
+        return _MediaResourceCard(
+          item: item,
+          onTap: () => _openExternalLink(item),
+        );
+      },
     );
   }
 }
 
-class _FeaturedInspirationCard extends StatelessWidget {
-  const _FeaturedInspirationCard({required this.item, required this.onTap});
+class _MediaResourceCard extends StatelessWidget {
+  const _MediaResourceCard({required this.item, required this.onTap});
 
   final InspirationItemModel item;
   final VoidCallback onTap;
@@ -345,198 +318,48 @@ class _FeaturedInspirationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final isVideo = item.isVideo;
 
-    return Semantics(
-      identifier: 'card_inspiration_${item.id}',
-      label: 'Destacado: ${item.title}',
-      button: true,
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [AppColors.charcoal, Color(0xFF2D2E46)],
-          ),
-          borderRadius: BorderRadius.circular(AppRadii.xl),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.16),
-              blurRadius: 18,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadii.xl),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(AppRadii.xl),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.pageMargin),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.accentLime,
-                          borderRadius: BorderRadius.circular(AppRadii.pill),
-                        ),
-                        child: Text(
-                          '★ Destacado · ${item.category ?? item.typeLabel}',
-                          style: textTheme.labelSmall?.copyWith(
-                            color: AppColors.onAccentLime,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      Icon(
-                        item.isStory
-                            ? Icons.menu_book_rounded
-                            : Icons.open_in_new_rounded,
-                        color: AppColors.accentLime,
-                        size: 20,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    item.title,
-                    style: textTheme.headlineMedium?.copyWith(
-                      color: AppColors.onPrimary,
-                    ),
-                  ),
-                  if (item.summary != null &&
-                      item.summary!.trim().isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      item.summary!,
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.84),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: AppSpacing.lg),
-                  Row(
-                    children: [
-                      Semantics(
-                        identifier: item.isStory
-                            ? 'btn_read_featured_story'
-                            : 'btn_open_inspiration_link',
-                        label: item.isStory
-                            ? 'Leer historia completa'
-                            : 'Abrir recurso',
-                        button: true,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(AppRadii.pill),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                item.isStory
-                                    ? 'Leer historia'
-                                    : (item.isVideo
-                                          ? 'Ver video'
-                                          : 'Abrir canal'),
-                                style: textTheme.labelMedium?.copyWith(
-                                  color: AppColors.onPrimary,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              const Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 16,
-                                color: AppColors.onPrimary,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _InspirationItemCard extends StatelessWidget {
-  const _InspirationItemCard({required this.item, required this.onTap});
-
-  final InspirationItemModel item;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    final (icon, badgeBg, badgeFg) = switch (item.type) {
-      'story' => (
-        Icons.auto_stories_rounded,
-        AppColors.primaryContainer,
-        AppColors.onPrimaryContainer,
-      ),
-      'video' => (
-        Icons.play_circle_filled_rounded,
-        AppColors.softPeach,
-        AppColors.onSecondary,
-      ),
-      _ => (
-        Icons.podcasts_rounded,
-        AppColors.softMint,
-        AppColors.onAccentLime,
-      ),
-    };
+    final badgeBg = isVideo ? AppColors.softPeach : AppColors.softMint;
+    final badgeFg = isVideo ? AppColors.onSecondary : AppColors.onAccentLime;
+    final hasThumb =
+        item.thumbnailUrl != null && item.thumbnailUrl!.trim().isNotEmpty;
 
     return AppCard(
-      padding: const EdgeInsets.all(18),
-      borderRadius: AppRadii.lg,
+      padding: EdgeInsets.zero,
+      borderRadius: AppRadii.xl,
       semanticsId: 'card_inspiration_${item.id}',
       semanticsLabel: '${item.typeLabel}: ${item.title}',
       onTap: onTap,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: badgeBg,
-              borderRadius: BorderRadius.circular(AppRadii.regular),
+          // Thumbnail Header (real image or graceful gradient placeholder)
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(AppRadii.xl),
             ),
-            child: Icon(icon, color: badgeFg),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    Container(
+            child: SizedBox(
+              height: 156,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (hasThumb)
+                    Image.network(
+                      item.thumbnailUrl!.trim(),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) =>
+                          _ThumbnailPlaceholder(isVideo: isVideo),
+                    )
+                  else
+                    _ThumbnailPlaceholder(isVideo: isVideo),
+                  Positioned(
+                    top: 12,
+                    left: 12,
+                    child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
+                        horizontal: 10,
+                        vertical: 5,
                       ),
                       decoration: BoxDecoration(
                         color: badgeBg,
@@ -546,73 +369,134 @@ class _InspirationItemCard extends StatelessWidget {
                         item.typeLabel,
                         style: textTheme.labelSmall?.copyWith(
                           color: badgeFg,
-                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                    if (item.category != null &&
-                        item.category!.trim().isNotEmpty)
-                      Container(
+                  ),
+                  if (item.isFeatured)
+                    Positioned(
+                      top: 12,
+                      right: 12,
+                      child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
+                          horizontal: 10,
+                          vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.surfaceLow,
+                          color: AppColors.charcoal,
                           borderRadius: BorderRadius.circular(AppRadii.pill),
                         ),
                         child: Text(
-                          item.category!,
+                          '★ Destacado',
                           style: textTheme.labelSmall?.copyWith(
-                            color: AppColors.onTertiaryContainer,
+                            color: AppColors.accentLime,
                             fontSize: 11,
                           ),
                         ),
                       ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text(item.title, style: textTheme.titleMedium),
-                if (item.summary != null &&
-                    item.summary!.trim().isNotEmpty) ...[
-                  const SizedBox(height: 4),
+                    ),
+                ],
+              ),
+            ),
+          ),
+
+          // Card Body
+          Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (item.category != null &&
+                    item.category!.trim().isNotEmpty) ...[
                   Text(
-                    item.summary!,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: AppColors.onSurfaceVariant,
+                    item.category!,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
+                  const SizedBox(height: 4),
                 ],
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Text(
-                      item.isStory
-                          ? 'Leer relato completo'
-                          : (item.isVideo
-                                ? 'Abrir en YouTube'
-                                : 'Visitar canal'),
-                      style: textTheme.labelSmall?.copyWith(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.w700,
+                Text(item.title, style: textTheme.titleMedium),
+                const SizedBox(height: 12),
+                Semantics(
+                  identifier: 'btn_open_inspiration_link',
+                  label: isVideo ? 'Ver video en YouTube' : 'Visitar canal',
+                  button: true,
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryContainer,
+                          borderRadius: BorderRadius.circular(AppRadii.pill),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              isVideo ? 'Ver video' : 'Abrir canal',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: AppColors.onPrimaryContainer,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Icon(
+                              Icons.open_in_new_rounded,
+                              size: 14,
+                              color: AppColors.onPrimaryContainer,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      item.isStory
-                          ? Icons.arrow_forward_rounded
-                          : Icons.open_in_new_rounded,
-                      size: 14,
-                      color: AppColors.primary,
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ThumbnailPlaceholder extends StatelessWidget {
+  const _ThumbnailPlaceholder({required this.isVideo});
+
+  final bool isVideo;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isVideo
+              ? const [AppColors.primary, AppColors.tertiary]
+              : const [AppColors.charcoal, Color(0xFF3A3C62)],
+        ),
+      ),
+      child: Center(
+        child: Container(
+          width: 54,
+          height: 54,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.2),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            isVideo ? Icons.play_arrow_rounded : Icons.podcasts_rounded,
+            color: AppColors.accentLime,
+            size: 32,
+          ),
+        ),
       ),
     );
   }

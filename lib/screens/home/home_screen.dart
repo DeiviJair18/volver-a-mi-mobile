@@ -988,17 +988,104 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   const SizedBox(height: AppSpacing.md),
 
-                  // Quick Access: "Historias y videos" (Inspiration preview)
+                  // Quick Access: "Mi Historia" (Interactive Book)
                   Semantics(
-                    identifier: 'card_quick_inspiration',
-                    label: 'Historias y videos: relatos reales y recursos recomendados',
+                    identifier: 'card_quick_my_story',
+                    label: 'Mi Historia: lee el librito capítulo a capítulo',
                     button: true,
                     child: Container(
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
-                          colors: [AppColors.primaryContainer, AppColors.softPeach],
+                          colors: [AppColors.charcoal, Color(0xFF2D2E46)],
+                        ),
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.14),
+                            blurRadius: 14,
+                            offset: const Offset(0, 5),
+                          ),
+                        ],
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(AppRadii.lg),
+                          onTap: () => context.push('/home/story'),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.accentLime,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.menu_book_rounded,
+                                    color: AppColors.onAccentLime,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.md),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Mi Historia',
+                                        style: textTheme.titleMedium?.copyWith(
+                                          color: AppColors.onPrimary,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Lee el librito capítulo a capítulo',
+                                        style: textTheme.bodyMedium?.copyWith(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.82,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: AppColors.accentLime,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: AppSpacing.md),
+
+                  // Quick Access: "Canales y Videos"
+                  Semantics(
+                    identifier: 'card_quick_inspiration',
+                    label:
+                        'Canales y Videos: videos y canales recomendados para ti',
+                    button: true,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            AppColors.primaryContainer,
+                            AppColors.softPeach,
+                          ],
                         ),
                         borderRadius: BorderRadius.circular(AppRadii.lg),
                         border: Border.all(color: AppColors.outlineVariant),
@@ -1042,13 +1129,13 @@ class _HomeScreenState extends State<HomeScreen> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Historias y videos',
+                                        'Canales y Videos',
                                         style: textTheme.titleMedium?.copyWith(
                                           color: AppColors.onSurface,
                                         ),
                                       ),
                                       Text(
-                                        'Relatos reales y recursos recomendados',
+                                        'Videos y canales recomendados',
                                         style: textTheme.bodyMedium?.copyWith(
                                           color: AppColors.onSurfaceVariant,
                                         ),

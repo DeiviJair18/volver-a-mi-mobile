@@ -10,6 +10,7 @@ import '../../providers/chat_provider.dart';
 import '../../providers/community_provider.dart';
 import '../../providers/home_provider.dart';
 import '../../providers/inspiration_provider.dart';
+import '../../providers/story_provider.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
 
@@ -119,6 +120,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     context.read<ChatProvider>().reset();
     context.read<CommunityProvider>().reset();
     context.read<InspirationProvider>().reset();
+    context.read<StoryProvider>().reset();
     await context.read<AuthProvider>().logout();
   }
 
@@ -150,6 +152,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     context.read<ChatProvider>().reset();
     context.read<CommunityProvider>().reset();
     context.read<InspirationProvider>().reset();
+    context.read<StoryProvider>().reset();
     final ok = await auth.deleteAccount();
     if (!mounted) return;
     if (!ok && auth.errorMessage != null) {

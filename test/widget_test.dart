@@ -8,22 +8,25 @@ import 'package:volver_a_mi_mobile/core/theme.dart';
 import 'package:volver_a_mi_mobile/models/daily_checkin.dart';
 import 'package:volver_a_mi_mobile/models/daily_message.dart';
 import 'package:volver_a_mi_mobile/models/inspiration_item.dart';
+import 'package:volver_a_mi_mobile/models/story_chapter.dart';
 import 'package:volver_a_mi_mobile/models/user.dart';
 import 'package:volver_a_mi_mobile/providers/auth_provider.dart';
 import 'package:volver_a_mi_mobile/providers/challenges_provider.dart';
 import 'package:volver_a_mi_mobile/providers/home_provider.dart';
 import 'package:volver_a_mi_mobile/providers/inspiration_provider.dart';
+import 'package:volver_a_mi_mobile/providers/story_provider.dart';
 import 'package:volver_a_mi_mobile/screens/auth/login_screen.dart';
 import 'package:volver_a_mi_mobile/screens/auth/register_screen.dart';
 import 'package:volver_a_mi_mobile/screens/challenges/challenges_screen.dart';
 import 'package:volver_a_mi_mobile/screens/home/home_screen.dart';
-import 'package:volver_a_mi_mobile/screens/inspiration/inspiration_detail_screen.dart';
 import 'package:volver_a_mi_mobile/screens/inspiration/inspiration_screen.dart';
 import 'package:volver_a_mi_mobile/screens/onboarding/onboarding_start_date_screen.dart';
+import 'package:volver_a_mi_mobile/screens/story/story_book_screen.dart';
 import 'package:volver_a_mi_mobile/services/auth_service.dart';
 import 'package:volver_a_mi_mobile/services/daily_progress_service.dart';
 import 'package:volver_a_mi_mobile/services/inspiration_service.dart';
 import 'package:volver_a_mi_mobile/services/onboarding_service.dart';
+import 'package:volver_a_mi_mobile/services/story_service.dart';
 
 void main() {
   setUpAll(() {
@@ -177,7 +180,8 @@ void main() {
       expect(find.text('Hablar con IA'), findsOneWidget);
       expect(find.text('Leer historias'), findsOneWidget);
       expect(find.text('Respirar 1 min'), findsOneWidget);
-      expect(find.text('Historias y videos'), findsOneWidget);
+      expect(find.text('Mi Historia'), findsOneWidget);
+      expect(find.text('Canales y Videos'), findsOneWidget);
 
       // Toggle mini challenge checkbox
       final checkbox = find.byType(Checkbox);
@@ -287,28 +291,26 @@ void main() {
   );
 
   testWidgets(
-    'InspirationScreen renders featured card, filter chips, and inspiration items',
+    'InspirationScreen renders filter chips and video/channel cards',
     (WidgetTester tester) async {
       final apiClient = buildTestApiClient();
       final inspirationProvider = InspirationProvider(
         InspirationService(apiClient),
         initialItems: const [
           InspirationItemModel(
-            id: 1,
-            type: 'story',
-            title: 'Cómo nació Volver a Mí',
-            summary: 'Mi historia personal de sanación.',
-            content: 'Relato completo de prueba.',
-            category: 'Mi historia',
-            isFeatured: true,
-          ),
-          InspirationItemModel(
             id: 2,
             type: 'video',
             title: 'Meditación de 5 minutos',
-            summary: 'Respira y suelta la tensión.',
             url: 'https://www.youtube.com/watch?v=inpok4MKVLM',
-            category: 'Videos',
+            category: 'Meditación',
+            isFeatured: true,
+          ),
+          InspirationItemModel(
+            id: 3,
+            type: 'channel',
+            title: 'TEDx Talks',
+            url: 'https://www.youtube.com/@TEDx',
+            category: 'Canal recomendado',
           ),
         ],
       );
@@ -324,50 +326,68 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Historias y videos'), findsOneWidget);
+      expect(find.text('Canales y Videos'), findsOneWidget);
       expect(find.widgetWithText(ChoiceChip, 'Todo'), findsOneWidget);
-      expect(find.widgetWithText(ChoiceChip, 'Relatos'), findsOneWidget);
       expect(find.widgetWithText(ChoiceChip, 'Videos'), findsOneWidget);
       expect(find.widgetWithText(ChoiceChip, 'Canales'), findsOneWidget);
-      expect(find.text('Cómo nació Volver a Mí'), findsOneWidget);
       expect(find.text('Meditación de 5 minutos'), findsOneWidget);
+      expect(find.text('TEDx Talks'), findsOneWidget);
     },
   );
 
-  testWidgets('InspirationDetailScreen renders full story content', (
-    WidgetTester tester,
-  ) async {
-    final apiClient = buildTestApiClient();
-    final inspirationProvider = InspirationProvider(
-      InspirationService(apiClient),
-    );
-    const story = InspirationItemModel(
-      id: 1,
-      type: 'story',
-      title: 'Volver a respirar',
-      summary: 'Un resumen cálido.',
-      content: 'Contenido completo del relato para leer en calma.',
-      category: 'Mi historia',
-      authorName: 'Administrador Volver a Mí',
-    );
+  testWidgets(
+    'StoryBookScreen renders chapter progress, highlight quote, and next navigation',
+    (WidgetTester tester) async {
+      final apiClient = buildTestApiClient();
+      final storyProvider = StoryProvider(
+        StoryService(apiClient),
+        initialChapters: const [
+          StoryChapterModel(
+            id: 1,
+            chapterNumber: 1,
+            title: 'Cómo comenzó todo',
+            content: 'Primer párrafo del capítulo uno.',
+          ),
+          StoryChapterModel(
+            id: 2,
+            chapterNumber: 2,
+            title: 'Cómo fui con ella',
+            highlightQuote:
+                '«Hago lo que puedo por los demás porque me encantaría tener a alguien como yo en mi vida».',
+            content: 'Primer párrafo del capítulo dos.',
+          ),
+        ],
+      );
 
-    await tester.pumpWidget(
-      ChangeNotifierProvider<InspirationProvider>.value(
-        value: inspirationProvider,
-        child: MaterialApp(
-          theme: AppTheme.lightTheme,
-          home: const InspirationDetailScreen(itemId: 1, initialItem: story),
+      await tester.pumpWidget(
+        ChangeNotifierProvider<StoryProvider>.value(
+          value: storyProvider,
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const StoryBookScreen(autoLoad: false),
+          ),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pump();
 
-    expect(find.text('Volver a respirar'), findsOneWidget);
-    expect(
-      find.text('Contenido completo del relato para leer en calma.'),
-      findsOneWidget,
-    );
-  });
+      expect(find.text('Mi Historia'), findsOneWidget);
+      expect(find.text('Capítulo 1 de 2'), findsOneWidget);
+      expect(find.text('Cómo comenzó todo'), findsOneWidget);
+      expect(find.text('Índice'), findsOneWidget);
+
+      await tester.tap(find.text('Siguiente'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Capítulo 2 de 2'), findsOneWidget);
+      expect(find.text('Cómo fui con ella'), findsOneWidget);
+      expect(
+        find.text(
+          '«Hago lo que puedo por los demás porque me encantaría tener a alguien como yo en mi vida».',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('OnboardingStartDateScreen allows selecting future date', (
     WidgetTester tester,

@@ -19,6 +19,7 @@ import '../screens/onboarding/onboarding_start_date_screen.dart';
 import '../screens/onboarding/onboarding_story_screen.dart';
 import '../screens/onboarding/onboarding_transition_screen.dart';
 import '../screens/profile/profile_screen.dart';
+import '../screens/story/story_book_screen.dart';
 import '../widgets/mascot_widget.dart';
 import 'theme.dart';
 
@@ -103,6 +104,10 @@ GoRouter createAppRouter(AuthProvider authProvider) {
                   GoRoute(
                     path: 'challenges',
                     builder: (context, state) => const ChallengesScreen(),
+                  ),
+                  GoRoute(
+                    path: 'story',
+                    builder: (context, state) => const StoryBookScreen(),
                   ),
                   GoRoute(
                     path: 'inspiration',
