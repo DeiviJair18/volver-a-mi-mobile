@@ -11,6 +11,7 @@ import '../../providers/community_provider.dart';
 import '../../providers/home_provider.dart';
 import '../../providers/inspiration_provider.dart';
 import '../../providers/story_provider.dart';
+import '../../services/notification_service.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
 
@@ -30,6 +31,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _goalController = TextEditingController();
   final _summaryController = TextEditingController();
   bool _hydrated = false;
+  ReminderSettings _reminderSettings = const ReminderSettings();
+  bool _updatingReminder = false;
 
   static const _monthsEs = [
     'enero',
@@ -56,7 +59,94 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (mounted) {
         _syncControllers();
       }
+      final savedReminder = await NotificationService.instance.loadSettings();
+      if (mounted) {
+        setState(() => _reminderSettings = savedReminder);
+      }
     });
+  }
+
+  Future<void> _toggleDailyReminder(bool enabled) async {
+    if (_updatingReminder) return;
+    setState(() => _updatingReminder = true);
+
+    if (enabled) {
+      final ok = await NotificationService.instance.scheduleDailyReminder(
+        hour: _reminderSettings.hour,
+        minute: _reminderSettings.minute,
+      );
+      if (!mounted) return;
+      setState(() {
+        _updatingReminder = false;
+        if (ok) {
+          _reminderSettings = _reminderSettings.copyWith(enabled: true);
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'Recordatorio diario programado para las ${_reminderSettings.formattedTime}.'
+                : 'No se pudo activar el recordatorio. Verifica los permisos de notificación.',
+          ),
+          backgroundColor: ok ? AppColors.onSurface : AppColors.error,
+        ),
+      );
+    } else {
+      await NotificationService.instance.cancelDailyReminder(
+        keepHour: _reminderSettings.hour,
+        keepMinute: _reminderSettings.minute,
+      );
+      if (!mounted) return;
+      setState(() {
+        _updatingReminder = false;
+        _reminderSettings = _reminderSettings.copyWith(enabled: false);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Recordatorio diario desactivado.')),
+      );
+    }
+  }
+
+  Future<void> _pickReminderTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: _reminderSettings.hour,
+        minute: _reminderSettings.minute,
+      ),
+      helpText: 'Hora del recordatorio diario',
+    );
+    if (picked == null || !mounted) return;
+
+    final updated = _reminderSettings.copyWith(
+      hour: picked.hour,
+      minute: picked.minute,
+    );
+    setState(() => _reminderSettings = updated);
+
+    if (updated.enabled) {
+      final ok = await NotificationService.instance.scheduleDailyReminder(
+        hour: updated.hour,
+        minute: updated.minute,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'Hora actualizada a las ${updated.formattedTime}.'
+                : 'No se pudo reprogramar la notificación.',
+          ),
+          backgroundColor: ok ? AppColors.onSurface : AppColors.error,
+        ),
+      );
+    } else {
+      await NotificationService.instance.cancelDailyReminder(
+        keepHour: updated.hour,
+        keepMinute: updated.minute,
+      );
+    }
   }
 
   void _syncControllers() {
@@ -437,6 +527,145 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             const Icon(
                               Icons.chevron_right_rounded,
                               color: AppColors.primary,
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: AppSpacing.lg),
+
+                      // Daily Reminder Card (local notifications)
+                      AppCard(
+                        padding: const EdgeInsets.all(AppSpacing.xl),
+                        semanticsId: 'card_daily_reminder',
+                        semanticsLabel: 'Recordatorio diario',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.softMint,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.regular,
+                                    ),
+                                  ),
+                                  child: const Icon(
+                                    Icons.notifications_active_outlined,
+                                    color: AppColors.onAccentLime,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.md),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Recordatorio diario',
+                                        style: textTheme.titleMedium,
+                                      ),
+                                      Text(
+                                        _reminderSettings.enabled
+                                            ? 'Activo todos los días a las ${_reminderSettings.formattedTime}'
+                                            : 'Recibe un aviso suave para tu pausa diaria',
+                                        style: textTheme.bodyMedium?.copyWith(
+                                          color: AppColors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Semantics(
+                                  identifier: 'switch_daily_reminder',
+                                  label: 'Activar recordatorio diario',
+                                  toggled: _reminderSettings.enabled,
+                                  child: Switch(
+                                    value: _reminderSettings.enabled,
+                                    activeThumbColor: AppColors.onPrimary,
+                                    activeTrackColor: AppColors.primary,
+                                    onChanged: _updatingReminder
+                                        ? null
+                                        : _toggleDailyReminder,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Semantics(
+                              identifier: 'btn_select_reminder_time',
+                              label:
+                                  'Elegir hora del recordatorio: ${_reminderSettings.formattedTime}',
+                              button: true,
+                              child: Material(
+                                color: AppColors.surfaceLow,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.regular,
+                                ),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.regular,
+                                  ),
+                                  onTap: _updatingReminder
+                                      ? null
+                                      : _pickReminderTime,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 12,
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.schedule_rounded,
+                                              size: 18,
+                                              color: AppColors.primary,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              'Hora del recordatorio',
+                                              style: textTheme.labelMedium
+                                                  ?.copyWith(
+                                                    color: AppColors
+                                                        .onTertiaryContainer,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.surfaceLowest,
+                                            borderRadius: BorderRadius.circular(
+                                              AppRadii.pill,
+                                            ),
+                                            border: Border.all(
+                                              color: AppColors.outlineVariant,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            _reminderSettings.formattedTime,
+                                            style: AppTheme.monoStyle(
+                                              color: AppColors.primary,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ],
                         ),

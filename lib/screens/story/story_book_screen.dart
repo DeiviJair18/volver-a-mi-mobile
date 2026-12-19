@@ -235,7 +235,7 @@ class _StoryBookScreenState extends State<StoryBookScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Mi Historia',
+                          'Historia del creador',
                           style: textTheme.headlineLarge?.copyWith(
                             color: AppColors.onPrimary,
                           ),

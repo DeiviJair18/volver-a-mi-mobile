@@ -21,6 +21,7 @@ class HomeProvider extends ChangeNotifier {
   bool _isTogglingFavorite = false;
   bool _isSavingCheckin = false;
   String? _errorMessage;
+  String? _checkinErrorMessage;
 
   DailyMessageModel? get dailyMessage => _dailyMessage;
   List<DailyCheckinModel> get checkins => List.unmodifiable(_checkins);
@@ -28,16 +29,25 @@ class HomeProvider extends ChangeNotifier {
   bool get isTogglingFavorite => _isTogglingFavorite;
   bool get isSavingCheckin => _isSavingCheckin;
   String? get errorMessage => _errorMessage;
+  String? get checkinErrorMessage => _checkinErrorMessage;
 
   DailyCheckinModel? get latestCheckin =>
       _checkins.isNotEmpty ? _checkins.first : null;
 
   String get currentMood => latestCheckin?.mood ?? 'en_calma';
 
+  void clearCheckinError() {
+    if (_checkinErrorMessage != null) {
+      _checkinErrorMessage = null;
+      notifyListeners();
+    }
+  }
+
   void reset() {
     _dailyMessage = null;
     _checkins = [];
     _errorMessage = null;
+    _checkinErrorMessage = null;
     _isLoading = false;
     notifyListeners();
   }
@@ -53,7 +63,7 @@ class HomeProvider extends ChangeNotifier {
         _service.getCheckins(limit: 14),
       ]);
       _dailyMessage = results[0] as DailyMessageModel;
-      _checkins = results[1] as List<DailyCheckinModel>;
+      _checkins = _sortedCheckins(results[1] as List<DailyCheckinModel>);
     } on ApiException catch (e) {
       _errorMessage = e.message;
     } catch (_) {
@@ -88,30 +98,55 @@ class HomeProvider extends ChangeNotifier {
 
   Future<bool> saveCheckin({required String mood, String? note}) async {
     _isSavingCheckin = true;
-    _errorMessage = null;
+    _checkinErrorMessage = null;
     notifyListeners();
 
     try {
-      final saved = await _service.storeCheckin(mood: mood, note: note);
-      final existingIndex = _checkins.indexWhere((c) => c.id == saved.id);
+      final saved = await _service.storeCheckin(
+        mood: mood,
+        note: note,
+        checkinDate: DateTime.now(),
+      );
+      final updated = List<DailyCheckinModel>.from(_checkins);
+      final existingIndex = updated.indexWhere(
+        (c) =>
+            c.id == saved.id ||
+            (c.checkinDate != null &&
+                saved.checkinDate != null &&
+                c.checkinDate!.year == saved.checkinDate!.year &&
+                c.checkinDate!.month == saved.checkinDate!.month &&
+                c.checkinDate!.day == saved.checkinDate!.day),
+      );
       if (existingIndex >= 0) {
-        _checkins[existingIndex] = saved;
+        updated[existingIndex] = saved;
       } else {
-        _checkins.insert(0, saved);
+        updated.insert(0, saved);
       }
+      _checkins = _sortedCheckins(updated);
       _isSavingCheckin = false;
       notifyListeners();
       return true;
     } on ApiException catch (e) {
-      _errorMessage = e.message;
+      _checkinErrorMessage = e.message;
       _isSavingCheckin = false;
       notifyListeners();
       return false;
     } catch (_) {
-      _errorMessage = 'No pudimos guardar cómo te sientes.';
+      _checkinErrorMessage =
+          'No pudimos guardar cómo te sientes. Verifica tu conexión e intenta nuevamente.';
       _isSavingCheckin = false;
       notifyListeners();
       return false;
     }
+  }
+
+  List<DailyCheckinModel> _sortedCheckins(List<DailyCheckinModel> list) {
+    final copy = List<DailyCheckinModel>.from(list);
+    copy.sort((a, b) {
+      final dateA = a.checkinDate ?? a.createdAt ?? DateTime(2000);
+      final dateB = b.checkinDate ?? b.createdAt ?? DateTime(2000);
+      return dateB.compareTo(dateA);
+    });
+    return copy;
   }
 }

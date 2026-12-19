@@ -18,12 +18,14 @@ import 'services/chat_service.dart';
 import 'services/community_service.dart';
 import 'services/daily_progress_service.dart';
 import 'services/inspiration_service.dart';
+import 'services/notification_service.dart';
 import 'services/onboarding_service.dart';
 import 'services/story_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('es');
+  await NotificationService.instance.initialize();
 
   final tokenStorage = SecureTokenStorage();
   final apiClient = ApiClient(tokenStorage: tokenStorage);

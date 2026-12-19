@@ -104,130 +104,22 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openMoodSheet() {
-    final home = context.read<HomeProvider>();
-    String selectedMood = home.currentMood;
-    final noteController = TextEditingController(
-      text: home.latestCheckin?.note ?? '',
-    );
-
-    showModalBottomSheet<void>(
+    context.read<HomeProvider>().clearCheckinError();
+    showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            final isSaving = context.watch<HomeProvider>().isSavingCheckin;
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.pageMargin,
-                AppSpacing.xl,
-                AppSpacing.pageMargin,
-                MediaQuery.of(context).viewInsets.bottom +
-                    AppSpacing.pageMargin,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.outlineVariant,
-                        borderRadius: BorderRadius.circular(AppRadii.pill),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  Text(
-                    '¿Cómo te sientes hoy?',
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'Registrar tu estado emocional te ayuda a observar tu progreso con compasión.',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: AppConstants.moodOptions.map((option) {
-                      final selected = selectedMood == option.value;
-                      return Semantics(
-                        identifier: 'chip_mood_${option.value}',
-                        label: option.label,
-                        selected: selected,
-                        button: true,
-                        child: ChoiceChip(
-                          label: Text('${option.emoji} ${option.label}'),
-                          selected: selected,
-                          selectedColor: AppColors.primary,
-                          backgroundColor: AppColors.surface,
-                          labelStyle: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(
-                                color: selected
-                                    ? AppColors.onPrimary
-                                    : AppColors.onSurface,
-                              ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppRadii.pill),
-                            side: BorderSide(
-                              color: selected
-                                  ? AppColors.primary
-                                  : AppColors.outlineVariant,
-                            ),
-                          ),
-                          onSelected: (_) =>
-                              setModalState(() => selectedMood = option.value),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  Semantics(
-                    identifier: 'input_checkin_note',
-                    label: 'Nota emocional opcional',
-                    textField: true,
-                    child: TextField(
-                      controller: noteController,
-                      maxLines: 2,
-                      decoration: const InputDecoration(
-                        hintText: 'Añade una nota breve si lo deseas...',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                  AppButton(
-                    label: 'Guardar estado de ánimo',
-                    semanticsId: 'btn_save_checkin',
-                    isLoading: isSaving,
-                    onPressed: () async {
-                      final ok = await context.read<HomeProvider>().saveCheckin(
-                        mood: selectedMood,
-                        note: noteController.text,
-                      );
-                      if (!sheetContext.mounted) return;
-                      Navigator.of(sheetContext).pop();
-                      if (ok && mounted) {
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Estado de ánimo guardado para hoy.'),
-                          ),
-                        );
-                      }
-                    },
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    ).whenComplete(noteController.dispose);
+      builder: (_) => const _CheckinBottomSheet(),
+    ).then((saved) {
+      if (saved == true && mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Estado de ánimo guardado para hoy.'),
+            ),
+          );
+      }
+    });
   }
 
   void _openBreathingModal() {
@@ -988,10 +880,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   const SizedBox(height: AppSpacing.md),
 
-                  // Quick Access: "Mi Historia" (Interactive Book)
+                  // Quick Access: "Historia del creador" (Interactive Book)
                   Semantics(
                     identifier: 'card_quick_my_story',
-                    label: 'Mi Historia: lee el librito capítulo a capítulo',
+                    label:
+                        'Historia del creador: cómo nació esta app, 11 capítulos',
                     button: true,
                     child: Container(
                       decoration: BoxDecoration(
@@ -1041,13 +934,13 @@ class _HomeScreenState extends State<HomeScreen> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Mi Historia',
+                                        'Historia del creador',
                                         style: textTheme.titleMedium?.copyWith(
                                           color: AppColors.onPrimary,
                                         ),
                                       ),
                                       Text(
-                                        'Lee el librito capítulo a capítulo',
+                                        'Cómo nació esta app · 11 capítulos',
                                         style: textTheme.bodyMedium?.copyWith(
                                           color: Colors.white.withValues(
                                             alpha: 0.82,
@@ -1158,6 +1051,186 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CheckinBottomSheet extends StatefulWidget {
+  const _CheckinBottomSheet();
+
+  @override
+  State<_CheckinBottomSheet> createState() => _CheckinBottomSheetState();
+}
+
+class _CheckinBottomSheetState extends State<_CheckinBottomSheet> {
+  late String _selectedMood;
+  late final TextEditingController _noteController;
+
+  @override
+  void initState() {
+    super.initState();
+    final home = context.read<HomeProvider>();
+    _selectedMood = home.currentMood;
+    _noteController = TextEditingController(
+      text: home.latestCheckin?.note ?? '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    FocusScope.of(context).unfocus();
+    final home = context.read<HomeProvider>();
+    final ok = await home.saveCheckin(
+      mood: _selectedMood,
+      note: _noteController.text,
+    );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop(true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final home = context.watch<HomeProvider>();
+    final textTheme = Theme.of(context).textTheme;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.pageMargin,
+        AppSpacing.xl,
+        AppSpacing.pageMargin,
+        MediaQuery.of(context).viewInsets.bottom + AppSpacing.pageMargin,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.outlineVariant,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Text('¿Cómo te sientes hoy?', style: textTheme.headlineMedium),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Registrar tu estado emocional te ayuda a observar tu progreso con compasión.',
+              style: textTheme.bodyMedium?.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: AppConstants.moodOptions.map((option) {
+                final selected = _selectedMood == option.value;
+                return Semantics(
+                  identifier: 'chip_mood_${option.value}',
+                  label: option.label,
+                  selected: selected,
+                  button: true,
+                  child: ChoiceChip(
+                    label: Text('${option.emoji} ${option.label}'),
+                    selected: selected,
+                    showCheckmark: false,
+                    selectedColor: AppColors.primary,
+                    backgroundColor: AppColors.surface,
+                    labelStyle: textTheme.labelMedium?.copyWith(
+                      color: selected
+                          ? AppColors.onPrimary
+                          : AppColors.onSurface,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadii.pill),
+                      side: BorderSide(
+                        color: selected
+                            ? AppColors.primary
+                            : AppColors.outlineVariant,
+                      ),
+                    ),
+                    onSelected: (_) {
+                      home.clearCheckinError();
+                      setState(() => _selectedMood = option.value);
+                    },
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Semantics(
+              identifier: 'input_checkin_note',
+              label: 'Nota emocional opcional',
+              textField: true,
+              child: TextField(
+                controller: _noteController,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  hintText: 'Añade una nota breve si lo deseas...',
+                ),
+              ),
+            ),
+            if (home.checkinErrorMessage != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              Semantics(
+                identifier: 'label_checkin_error',
+                label: home.checkinErrorMessage!,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.error.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(AppRadii.regular),
+                    border: Border.all(
+                      color: AppColors.error.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        color: AppColors.error,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          home.checkinErrorMessage!,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: AppColors.error,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.xl),
+            AppButton(
+              label: 'Guardar estado de ánimo',
+              semanticsId: 'btn_save_checkin',
+              isLoading: home.isSavingCheckin,
+              onPressed: _submit,
+            ),
+          ],
         ),
       ),
     );

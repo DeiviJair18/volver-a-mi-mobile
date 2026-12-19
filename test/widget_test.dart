@@ -180,7 +180,11 @@ void main() {
       expect(find.text('Hablar con IA'), findsOneWidget);
       expect(find.text('Leer historias'), findsOneWidget);
       expect(find.text('Respirar 1 min'), findsOneWidget);
-      expect(find.text('Mi Historia'), findsOneWidget);
+      expect(find.text('Historia del creador'), findsOneWidget);
+      expect(
+        find.text('Cómo nació esta app · 11 capítulos'),
+        findsOneWidget,
+      );
       expect(find.text('Canales y Videos'), findsOneWidget);
 
       // Toggle mini challenge checkbox
@@ -371,7 +375,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Mi Historia'), findsOneWidget);
+      expect(find.text('Historia del creador'), findsOneWidget);
       expect(find.text('Capítulo 1 de 2'), findsOneWidget);
       expect(find.text('Cómo comenzó todo'), findsOneWidget);
       expect(find.text('Índice'), findsOneWidget);
