@@ -3,6 +3,7 @@ class UserModel {
     required this.id,
     required this.name,
     required this.email,
+    this.role = 'user',
     this.avatarUrl,
     this.gender,
     this.age,
@@ -19,6 +20,7 @@ class UserModel {
   final int id;
   final String name;
   final String email;
+  final String role;
   final String? avatarUrl;
   final String? gender;
   final int? age;
@@ -48,6 +50,7 @@ class UserModel {
       id: _parseInt(json['id']) ?? 0,
       name: (json['name'] ?? '').toString(),
       email: (json['email'] ?? '').toString(),
+      role: (json['role'] ?? 'user').toString(),
       avatarUrl: json['avatar_url'] as String?,
       gender: json['gender'] as String?,
       age: _parseInt(json['age']),
@@ -80,6 +83,7 @@ class UserModel {
       id: id,
       name: name ?? this.name,
       email: email ?? this.email,
+      role: role,
       avatarUrl: avatarUrl ?? this.avatarUrl,
       gender: gender ?? this.gender,
       age: age ?? this.age,

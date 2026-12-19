@@ -11,10 +11,12 @@ import 'providers/challenges_provider.dart';
 import 'providers/chat_provider.dart';
 import 'providers/community_provider.dart';
 import 'providers/home_provider.dart';
+import 'providers/inspiration_provider.dart';
 import 'services/auth_service.dart';
 import 'services/chat_service.dart';
 import 'services/community_service.dart';
 import 'services/daily_progress_service.dart';
+import 'services/inspiration_service.dart';
 import 'services/onboarding_service.dart';
 
 Future<void> main() async {
@@ -29,6 +31,7 @@ Future<void> main() async {
   final dailyProgressService = DailyProgressService(apiClient);
   final chatService = ChatService(apiClient);
   final communityService = CommunityService(apiClient);
+  final inspirationService = InspirationService(apiClient);
 
   final authProvider = AuthProvider(
     authService: authService,
@@ -45,6 +48,7 @@ Future<void> main() async {
       dailyProgressService: dailyProgressService,
       chatService: chatService,
       communityService: communityService,
+      inspirationService: inspirationService,
     ),
   );
 }
@@ -56,12 +60,14 @@ class VolverAMiApp extends StatefulWidget {
     required this.dailyProgressService,
     required this.chatService,
     required this.communityService,
+    required this.inspirationService,
   });
 
   final AuthProvider authProvider;
   final DailyProgressService dailyProgressService;
   final ChatService chatService;
   final CommunityService communityService;
+  final InspirationService inspirationService;
 
   @override
   State<VolverAMiApp> createState() => _VolverAMiAppState();
@@ -98,6 +104,9 @@ class _VolverAMiAppState extends State<VolverAMiApp> {
         ),
         ChangeNotifierProvider<CommunityProvider>(
           create: (_) => CommunityProvider(widget.communityService),
+        ),
+        ChangeNotifierProvider<InspirationProvider>(
+          create: (_) => InspirationProvider(widget.inspirationService),
         ),
       ],
       child: MaterialApp.router(

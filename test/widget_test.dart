@@ -7,18 +7,22 @@ import 'package:volver_a_mi_mobile/core/api_client.dart';
 import 'package:volver_a_mi_mobile/core/theme.dart';
 import 'package:volver_a_mi_mobile/models/daily_checkin.dart';
 import 'package:volver_a_mi_mobile/models/daily_message.dart';
+import 'package:volver_a_mi_mobile/models/inspiration_item.dart';
 import 'package:volver_a_mi_mobile/models/user.dart';
 import 'package:volver_a_mi_mobile/providers/auth_provider.dart';
 import 'package:volver_a_mi_mobile/providers/challenges_provider.dart';
 import 'package:volver_a_mi_mobile/providers/home_provider.dart';
+import 'package:volver_a_mi_mobile/providers/inspiration_provider.dart';
 import 'package:volver_a_mi_mobile/screens/auth/login_screen.dart';
 import 'package:volver_a_mi_mobile/screens/auth/register_screen.dart';
 import 'package:volver_a_mi_mobile/screens/challenges/challenges_screen.dart';
 import 'package:volver_a_mi_mobile/screens/home/home_screen.dart';
+import 'package:volver_a_mi_mobile/screens/inspiration/inspiration_detail_screen.dart';
 import 'package:volver_a_mi_mobile/screens/inspiration/inspiration_screen.dart';
 import 'package:volver_a_mi_mobile/screens/onboarding/onboarding_start_date_screen.dart';
 import 'package:volver_a_mi_mobile/services/auth_service.dart';
 import 'package:volver_a_mi_mobile/services/daily_progress_service.dart';
+import 'package:volver_a_mi_mobile/services/inspiration_service.dart';
 import 'package:volver_a_mi_mobile/services/onboarding_service.dart';
 
 void main() {
@@ -282,17 +286,85 @@ void main() {
     },
   );
 
-  testWidgets('InspirationScreen renders upcoming preview message', (
+  testWidgets(
+    'InspirationScreen renders featured card, filter chips, and inspiration items',
+    (WidgetTester tester) async {
+      final apiClient = buildTestApiClient();
+      final inspirationProvider = InspirationProvider(
+        InspirationService(apiClient),
+        initialItems: const [
+          InspirationItemModel(
+            id: 1,
+            type: 'story',
+            title: 'Cómo nació Volver a Mí',
+            summary: 'Mi historia personal de sanación.',
+            content: 'Relato completo de prueba.',
+            category: 'Mi historia',
+            isFeatured: true,
+          ),
+          InspirationItemModel(
+            id: 2,
+            type: 'video',
+            title: 'Meditación de 5 minutos',
+            summary: 'Respira y suelta la tensión.',
+            url: 'https://www.youtube.com/watch?v=inpok4MKVLM',
+            category: 'Videos',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<InspirationProvider>.value(
+          value: inspirationProvider,
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const InspirationScreen(autoLoad: false),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Historias y videos'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Todo'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Relatos'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Videos'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Canales'), findsOneWidget);
+      expect(find.text('Cómo nació Volver a Mí'), findsOneWidget);
+      expect(find.text('Meditación de 5 minutos'), findsOneWidget);
+    },
+  );
+
+  testWidgets('InspirationDetailScreen renders full story content', (
     WidgetTester tester,
   ) async {
+    final apiClient = buildTestApiClient();
+    final inspirationProvider = InspirationProvider(
+      InspirationService(apiClient),
+    );
+    const story = InspirationItemModel(
+      id: 1,
+      type: 'story',
+      title: 'Volver a respirar',
+      summary: 'Un resumen cálido.',
+      content: 'Contenido completo del relato para leer en calma.',
+      category: 'Mi historia',
+      authorName: 'Administrador Volver a Mí',
+    );
+
     await tester.pumpWidget(
-      MaterialApp(theme: AppTheme.lightTheme, home: const InspirationScreen()),
+      ChangeNotifierProvider<InspirationProvider>.value(
+        value: inspirationProvider,
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const InspirationDetailScreen(itemId: 1, initialItem: story),
+        ),
+      ),
     );
     await tester.pump();
 
-    expect(find.text('Historias y videos'), findsOneWidget);
+    expect(find.text('Volver a respirar'), findsOneWidget);
     expect(
-      find.text('Próximamente: relatos reales y canales recomendados'),
+      find.text('Contenido completo del relato para leer en calma.'),
       findsOneWidget,
     );
   });
