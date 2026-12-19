@@ -50,10 +50,10 @@ class _InspirationScreenState extends State<InspirationScreen> {
     }
 
     try {
-      final launched = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
+      var launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!launched) {
+        launched = await launchUrl(uri, mode: LaunchMode.platformDefault);
+      }
       if (!launched && mounted) {
         _showFriendlySnackbar(
           'No encontramos una aplicación o navegador para abrir este enlace.',
@@ -126,7 +126,7 @@ class _InspirationScreenState extends State<InspirationScreen> {
                   Padding(
                     padding: const EdgeInsets.only(left: 8),
                     child: Text(
-                      'Videos de calma y canales seleccionados para acompañarte en tu proceso.',
+                      'Videos, TikToks y cuentas recomendadas de distintas redes para acompañarte.',
                       style: textTheme.bodyMedium?.copyWith(
                         color: AppColors.onPrimary.withValues(alpha: 0.9),
                       ),
@@ -322,6 +322,7 @@ class _MediaResourceCard extends StatelessWidget {
 
     final badgeBg = isVideo ? AppColors.softPeach : AppColors.softMint;
     final badgeFg = isVideo ? AppColors.onSecondary : AppColors.onAccentLime;
+    final platform = item.platformLabel;
     final hasThumb =
         item.thumbnailUrl != null && item.thumbnailUrl!.trim().isNotEmpty;
 
@@ -348,30 +349,64 @@ class _MediaResourceCard extends StatelessWidget {
                     Image.network(
                       item.thumbnailUrl!.trim(),
                       fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) =>
-                          _ThumbnailPlaceholder(isVideo: isVideo),
+                      errorBuilder: (_, _, _) => _ThumbnailPlaceholder(
+                        isVideo: isVideo,
+                        platform: platform,
+                      ),
                     )
                   else
-                    _ThumbnailPlaceholder(isVideo: isVideo),
+                    _ThumbnailPlaceholder(
+                      isVideo: isVideo,
+                      platform: platform,
+                    ),
                   Positioned(
                     top: 12,
                     left: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: badgeBg,
-                        borderRadius: BorderRadius.circular(AppRadii.pill),
-                      ),
-                      child: Text(
-                        item.typeLabel,
-                        style: textTheme.labelSmall?.copyWith(
-                          color: badgeFg,
-                          fontWeight: FontWeight.w700,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: badgeBg,
+                            borderRadius: BorderRadius.circular(AppRadii.pill),
+                          ),
+                          child: Text(
+                            item.typeLabel,
+                            style: textTheme.labelSmall?.copyWith(
+                              color: badgeFg,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
-                      ),
+                        if (platform != null) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceLowest.withValues(
+                                alpha: 0.92,
+                              ),
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
+                              ),
+                            ),
+                            child: Text(
+                              platform,
+                              style: textTheme.labelSmall?.copyWith(
+                                color: AppColors.onSurface,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                   if (item.isFeatured)
@@ -422,7 +457,7 @@ class _MediaResourceCard extends StatelessWidget {
                 const SizedBox(height: 12),
                 Semantics(
                   identifier: 'btn_open_inspiration_link',
-                  label: isVideo ? 'Ver video en YouTube' : 'Visitar canal',
+                  label: item.actionLabel,
                   button: true,
                   child: Row(
                     children: [
@@ -439,7 +474,7 @@ class _MediaResourceCard extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              isVideo ? 'Ver video' : 'Abrir canal',
+                              item.actionLabel,
                               style: textTheme.labelSmall?.copyWith(
                                 color: AppColors.onPrimaryContainer,
                                 fontWeight: FontWeight.w700,
@@ -467,18 +502,28 @@ class _MediaResourceCard extends StatelessWidget {
 }
 
 class _ThumbnailPlaceholder extends StatelessWidget {
-  const _ThumbnailPlaceholder({required this.isVideo});
+  const _ThumbnailPlaceholder({required this.isVideo, this.platform});
 
   final bool isVideo;
+  final String? platform;
 
   @override
   Widget build(BuildContext context) {
+    final icon = switch (platform) {
+      'TikTok' => Icons.music_note_rounded,
+      'Instagram' => Icons.camera_alt_outlined,
+      'Spotify' => Icons.podcasts_rounded,
+      _ => isVideo ? Icons.play_arrow_rounded : Icons.podcasts_rounded,
+    };
+
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: isVideo
+          colors: platform == 'TikTok'
+              ? const [AppColors.charcoal, Color(0xFF3A294E)]
+              : isVideo
               ? const [AppColors.primary, AppColors.tertiary]
               : const [AppColors.charcoal, Color(0xFF3A3C62)],
         ),
@@ -491,11 +536,7 @@ class _ThumbnailPlaceholder extends StatelessWidget {
             color: Colors.white.withValues(alpha: 0.2),
             shape: BoxShape.circle,
           ),
-          child: Icon(
-            isVideo ? Icons.play_arrow_rounded : Icons.podcasts_rounded,
-            color: AppColors.accentLime,
-            size: 32,
-          ),
+          child: Icon(icon, color: AppColors.accentLime, size: 32),
         ),
       ),
     );

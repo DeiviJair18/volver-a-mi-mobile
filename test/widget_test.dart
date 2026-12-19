@@ -307,10 +307,10 @@ void main() {
           ),
           InspirationItemModel(
             id: 3,
-            type: 'channel',
-            title: 'TEDx Talks',
-            url: 'https://www.youtube.com/@TEDx',
-            category: 'Canal recomendado',
+            type: 'video',
+            title: '3 hábitos para sanar',
+            url: 'https://www.tiktok.com/@calma/video/7400000000000000001',
+            category: 'TikTok',
           ),
         ],
       );
@@ -331,7 +331,8 @@ void main() {
       expect(find.widgetWithText(ChoiceChip, 'Videos'), findsOneWidget);
       expect(find.widgetWithText(ChoiceChip, 'Canales'), findsOneWidget);
       expect(find.text('Meditación de 5 minutos'), findsOneWidget);
-      expect(find.text('TEDx Talks'), findsOneWidget);
+      expect(find.text('3 hábitos para sanar'), findsOneWidget);
+      expect(find.text('Ver en TikTok'), findsOneWidget);
     },
   );
 
