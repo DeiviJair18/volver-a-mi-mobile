@@ -166,6 +166,15 @@ class AuthService {
     } on ApiException {
       rethrow;
     } on GoogleSignInException catch (error) {
+      final desc = (error.description ?? '').toLowerCase();
+      if (desc.contains('reauth') ||
+          desc.contains('unregistered') ||
+          desc.contains('[16]')) {
+        throw const ApiException(
+          message:
+              'Google rechazó la firma de la app Android. Verifica el Package Name y el SHA-1 en Google Cloud Console.',
+        );
+      }
       if (error.code == GoogleSignInExceptionCode.canceled ||
           error.code == GoogleSignInExceptionCode.interrupted) {
         throw const GoogleSignInCancelledException();
