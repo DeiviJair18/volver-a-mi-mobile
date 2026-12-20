@@ -5,10 +5,12 @@ import 'package:provider/provider.dart';
 
 import 'package:volver_a_mi_mobile/core/api_client.dart';
 import 'package:volver_a_mi_mobile/core/theme.dart';
+import 'package:volver_a_mi_mobile/models/conversation.dart';
 import 'package:volver_a_mi_mobile/models/daily_checkin.dart';
 import 'package:volver_a_mi_mobile/models/daily_message.dart';
 import 'package:volver_a_mi_mobile/models/inspiration_item.dart';
 import 'package:volver_a_mi_mobile/models/lesson.dart';
+import 'package:volver_a_mi_mobile/models/message.dart';
 import 'package:volver_a_mi_mobile/models/story_chapter.dart';
 import 'package:volver_a_mi_mobile/models/user.dart';
 import 'package:volver_a_mi_mobile/models/user_context.dart';
@@ -552,4 +554,108 @@ void main() {
     expect(find.text('Hoy la vi en redes'), findsOneWidget);
     expect(find.text('Quiero enfocarme en mí'), findsOneWidget);
   });
+
+  testWidgets(
+    'AiChatScreen opens history sheet with active badge and animates only newest assistant reply',
+    (WidgetTester tester) async {
+      final apiClient = buildTestApiClient();
+      final now = DateTime.now();
+      final authProvider = AuthProvider(
+        authService: AuthService(apiClient),
+        onboardingService: OnboardingService(apiClient),
+        initialStatus: AuthStatus.authenticated,
+        initialUser: const UserModel(
+          id: 1,
+          name: 'Valeria QA',
+          email: 'qa@volverami.local',
+          hasOnboarding: true,
+        ),
+      );
+      final conv1 = ConversationModel(
+        id: 10,
+        title: 'Impulso nocturno',
+        updatedAt: now,
+        latestMessage: MessageModel(
+          id: 2,
+          conversationId: 10,
+          role: 'assistant',
+          content: 'Uno dos tres cuatro cinco seis siete ocho.',
+          createdAt: now,
+        ),
+      );
+      final conv2 = ConversationModel(
+        id: 9,
+        title: 'Nueva conversación',
+        updatedAt: now.subtract(const Duration(days: 1)),
+        latestMessage: MessageModel(
+          id: 1,
+          conversationId: 9,
+          role: 'user',
+          content: 'Hoy la vi en redes y me puse triste',
+          createdAt: now.subtract(const Duration(days: 1)),
+        ),
+      );
+      final chatProvider = ChatProvider(
+        ChatService(apiClient),
+        initialConversations: [conv1, conv2],
+        initialActiveConversation: conv1,
+        initialMessages: [
+          MessageModel(
+            id: 1,
+            conversationId: 10,
+            role: 'user',
+            content: 'Hola, necesito desahogarme.',
+            createdAt: now,
+          ),
+          MessageModel(
+            id: 2,
+            conversationId: 10,
+            role: 'assistant',
+            content: 'Uno dos tres cuatro cinco seis siete ocho.',
+            createdAt: now,
+          ),
+        ],
+        initialAnimatingMessageId: 2,
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<ChatProvider>.value(value: chatProvider),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const AiChatScreen(autoLoad: false),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Initially reveals only first 2 words (typewriter in progress)
+      expect(find.text('Uno dos '), findsOneWidget);
+      expect(
+        find.text('Uno dos tres cuatro cinco seis siete ocho.'),
+        findsNothing,
+      );
+
+      // Tapping bubble reveals full text immediately
+      await tester.tap(find.text('Uno dos '));
+      await tester.pump();
+      expect(
+        find.text('Uno dos tres cuatro cinco seis siete ocho.'),
+        findsOneWidget,
+      );
+      expect(chatProvider.animatingMessageId, isNull);
+
+      // Tap History button in lavender header
+      await tester.tap(find.byIcon(Icons.history_rounded));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Historial de charlas'), findsOneWidget);
+      expect(find.text('Impulso nocturno'), findsOneWidget);
+      expect(find.text('Activa'), findsOneWidget);
+      expect(find.text('Hoy la vi en redes y me puse triste'), findsOneWidget);
+    },
+  );
 }
