@@ -19,7 +19,8 @@ class ChallengesProvider extends ChangeNotifier {
     this.enablePersistence = true,
   }) : _completedDays = Set<int>.from(initialCompletedDays ?? const {});
 
-  static const String _storageKey = 'volver_a_mi_completed_challenge_days';
+  static const String _storageKeyPrefix =
+      'volver_a_mi_completed_challenge_days';
   static const List<int> milestones = [15, 30, 45, 60, 75, 90];
 
   static const List<ChallengeItem> fifteenDayPlan = [
@@ -117,11 +118,19 @@ class ChallengesProvider extends ChangeNotifier {
 
   final bool enablePersistence;
   final Set<int> _completedDays;
+  int? _currentUserId;
   bool _loaded = false;
 
   Set<int> get completedDays => Set<int>.unmodifiable(_completedDays);
   int get completedCount => _completedDays.length;
+  int completedCountUpTo(int maxDay) =>
+      _completedDays.where((d) => d >= 1 && d <= maxDay).length;
   bool get isLoaded => _loaded;
+  int? get currentUserId => _currentUserId;
+
+  String _storageKeyFor(int? userId) => userId != null
+      ? '${_storageKeyPrefix}_u_$userId'
+      : '${_storageKeyPrefix}_guest';
 
   ChallengeItem challengeForDay(int day) {
     final safeIndex = (day - 1).clamp(0, fifteenDayPlan.length - 1);
@@ -130,20 +139,28 @@ class ChallengesProvider extends ChangeNotifier {
 
   bool isCompleted(int day) => _completedDays.contains(day);
 
-  Future<void> load() async {
-    if (_loaded) return;
+  void reset() {
+    _completedDays.clear();
+    _currentUserId = null;
+    _loaded = false;
+    notifyListeners();
+  }
+
+  Future<void> load({int? userId}) async {
+    if (_loaded && _currentUserId == userId) return;
+    _currentUserId = userId;
     _loaded = true;
+
     if (!enablePersistence) {
       notifyListeners();
       return;
     }
 
+    _completedDays.clear();
     try {
       final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getStringList(_storageKey) ?? const [];
-      _completedDays
-        ..clear()
-        ..addAll(saved.map(int.tryParse).whereType<int>());
+      final saved = prefs.getStringList(_storageKeyFor(userId)) ?? const [];
+      _completedDays.addAll(saved.map(int.tryParse).whereType<int>());
     } catch (_) {
       // Keep in-memory state if preferences are unavailable.
     }
@@ -173,7 +190,7 @@ class ChallengesProvider extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       final list = _completedDays.toList()..sort();
       await prefs.setStringList(
-        _storageKey,
+        _storageKeyFor(_currentUserId),
         list.map((d) => d.toString()).toList(),
       );
     } catch (_) {

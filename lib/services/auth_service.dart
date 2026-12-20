@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -214,6 +215,20 @@ class AuthService {
 
   Future<UserModel> me() async {
     final response = await _apiClient.get('/auth/me');
+    return UserModel.fromJson(response.data as Map<String, dynamic>);
+  }
+
+  Future<UserModel> uploadAvatar({
+    required List<int> bytes,
+    required String filename,
+  }) async {
+    final formData = FormData.fromMap({
+      'avatar': MultipartFile.fromBytes(bytes, filename: filename),
+    });
+    final response = await _apiClient.postMultipart(
+      '/auth/avatar',
+      formData: formData,
+    );
     return UserModel.fromJson(response.data as Map<String, dynamic>);
   }
 

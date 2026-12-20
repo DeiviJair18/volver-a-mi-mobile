@@ -160,6 +160,21 @@ class ApiClient {
     }
   }
 
+  Future<Response<dynamic>> postMultipart(
+    String path, {
+    required FormData formData,
+  }) async {
+    try {
+      return await _dio.post<dynamic>(
+        path,
+        data: formData,
+        options: Options(contentType: 'multipart/form-data'),
+      );
+    } catch (error) {
+      throw parseError(error);
+    }
+  }
+
   Future<Response<dynamic>> put(String path, {Object? data}) async {
     try {
       return await _dio.put<dynamic>(path, data: data);

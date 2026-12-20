@@ -69,7 +69,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         } else {
           home.syncAdminUpdates();
         }
-        context.read<ChallengesProvider>().load();
+        final userId = context.read<AuthProvider>().user?.id;
+        context.read<ChallengesProvider>().load(userId: userId);
       });
     }
   }

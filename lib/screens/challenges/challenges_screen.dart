@@ -22,7 +22,8 @@ class _ChallengesScreenState extends State<ChallengesScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<ChallengesProvider>().load();
+      final userId = context.read<AuthProvider>().user?.id;
+      context.read<ChallengesProvider>().load(userId: userId);
     });
   }
 
@@ -43,6 +44,7 @@ class _ChallengesScreenState extends State<ChallengesScreen> {
     final gridCurrentDay = rawDay.clamp(1, 15);
     final todayChallenge = challenges.challengeForDay(gridCurrentDay);
     final isTodayDone = challenges.isCompleted(gridCurrentDay);
+    final visibleCompletedCount = challenges.completedCountUpTo(gridCurrentDay);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.lightStatusBar,
@@ -93,7 +95,7 @@ class _ChallengesScreenState extends State<ChallengesScreen> {
                           borderRadius: BorderRadius.circular(AppRadii.pill),
                         ),
                         child: Text(
-                          '${challenges.completedCount}/15 hechos',
+                          '$visibleCompletedCount/15 hechos',
                           style: textTheme.labelSmall?.copyWith(
                             color: AppColors.onAccentLime,
                             fontWeight: FontWeight.w700,
@@ -123,7 +125,7 @@ class _ChallengesScreenState extends State<ChallengesScreen> {
                   // 1) Charcoal Milestone Card (#1B1C20)
                   _MilestonesCharcoalCard(
                     currentDay: rawDay,
-                    completedCount: challenges.completedCount,
+                    completedCount: visibleCompletedCount,
                   ),
 
                   const SizedBox(height: AppSpacing.lg),
@@ -274,9 +276,9 @@ class _ChallengesScreenState extends State<ChallengesScreen> {
                     itemBuilder: (context, index) {
                       final day = index + 1;
                       final item = challenges.challengeForDay(day);
-                      final completed = challenges.isCompleted(day);
                       final isToday = day == gridCurrentDay;
                       final isFuture = day > gridCurrentDay;
+                      final completed = !isFuture && challenges.isCompleted(day);
 
                       return _ChallengeDayTile(
                         day: day,

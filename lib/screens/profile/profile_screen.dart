@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -7,6 +9,7 @@ import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/user_context.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/challenges_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/community_provider.dart';
 import '../../providers/home_provider.dart';
@@ -239,8 +242,167 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
   }
 
+  String? _resolveAvatarUrl(String? rawUrl) {
+    final trimmed = (rawUrl ?? '').trim();
+    if (trimmed.isEmpty) return null;
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return trimmed
+          .replaceFirst('http://127.0.0.1:8000', 'http://10.0.2.2:8000')
+          .replaceFirst('http://localhost:8000', 'http://10.0.2.2:8000');
+    }
+    return trimmed;
+  }
+
+  Future<void> _openAvatarPicker() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        final textTheme = Theme.of(sheetCtx).textTheme;
+        return Container(
+          decoration: const BoxDecoration(
+            gradient: AppTheme.sheetGradient,
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(AppRadii.xl),
+            ),
+          ),
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.pageMargin,
+            AppSpacing.md,
+            AppSpacing.pageMargin,
+            MediaQuery.of(sheetCtx).padding.bottom + AppSpacing.lg,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.outlineVariant,
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text('Cambiar foto de perfil', style: textTheme.headlineMedium),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Elige una imagen de tu galería o toma una foto nueva.',
+                style: textTheme.bodyMedium?.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Semantics(
+                identifier: 'btn_pick_avatar_gallery',
+                label: 'Elegir foto de la galería',
+                button: true,
+                child: AppCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  onTap: () => Navigator.of(sheetCtx).pop(ImageSource.gallery),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.photo_library_outlined,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        'Elegir de la galería',
+                        style: textTheme.titleMedium,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Semantics(
+                identifier: 'btn_pick_avatar_camera',
+                label: 'Tomar una foto',
+                button: true,
+                child: AppCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  onTap: () => Navigator.of(sheetCtx).pop(ImageSource.camera),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.photo_camera_outlined,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(width: 12),
+                      Text('Tomar una foto', style: textTheme.titleMedium),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (source == null || !mounted) return;
+
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: source,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+
+      final filename = picked.name.trim().isNotEmpty
+          ? picked.name.trim()
+          : 'avatar.jpg';
+      final auth = context.read<AuthProvider>();
+      final ok = await auth.uploadAvatar(bytes: bytes, filename: filename);
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              ok
+                  ? 'Tu foto de perfil se actualizó.'
+                  : (auth.errorMessage ??
+                        'No pudimos subir tu foto de perfil.'),
+            ),
+            backgroundColor: ok ? AppColors.onSurface : AppColors.error,
+          ),
+        );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'No pudimos acceder a tu galería o cámara en este dispositivo.',
+            ),
+            backgroundColor: AppColors.error,
+          ),
+        );
+    }
+  }
+
   Future<void> _logout() async {
     context.read<HomeProvider>().reset();
+    context.read<ChallengesProvider>().reset();
     context.read<ChatProvider>().reset();
     context.read<CommunityProvider>().reset();
     context.read<InspirationProvider>().reset();
@@ -273,6 +435,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (confirmed != true || !mounted) return;
     final auth = context.read<AuthProvider>();
     context.read<HomeProvider>().reset();
+    context.read<ChallengesProvider>().reset();
     context.read<ChatProvider>().reset();
     context.read<CommunityProvider>().reset();
     context.read<InspirationProvider>().reset();
@@ -406,26 +569,62 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           const SizedBox(height: AppSpacing.lg),
                           Row(
                             children: [
-                              Container(
-                                padding: const EdgeInsets.all(3),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: AppColors.accentLime,
-                                    width: 2.5,
-                                  ),
-                                ),
-                                child: CircleAvatar(
-                                  radius: 28,
-                                  backgroundColor: AppColors.surfaceLowest,
-                                  child: Text(
-                                    user?.firstName
-                                            .substring(0, 1)
-                                            .toUpperCase() ??
-                                        'V',
-                                    style: textTheme.headlineMedium?.copyWith(
-                                      color: AppColors.primary,
-                                    ),
+                              Semantics(
+                                identifier: 'btn_upload_avatar',
+                                label: 'Cambiar foto de perfil',
+                                button: true,
+                                child: GestureDetector(
+                                  onTap: auth.isUploadingAvatar
+                                      ? null
+                                      : _openAvatarPicker,
+                                  child: Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.all(3),
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: AppColors.accentLime,
+                                            width: 2.5,
+                                          ),
+                                        ),
+                                        child: _ProfileAvatarCircle(
+                                          avatarUrl: _resolveAvatarUrl(
+                                            user?.avatarUrl,
+                                          ),
+                                          initial:
+                                              (user?.firstName.isNotEmpty ??
+                                                  false)
+                                              ? user!.firstName
+                                                    .substring(0, 1)
+                                                    .toUpperCase()
+                                              : 'V',
+                                          isUploading: auth.isUploadingAvatar,
+                                        ),
+                                      ),
+                                      Positioned(
+                                        right: -2,
+                                        bottom: -2,
+                                        child: Container(
+                                          width: 24,
+                                          height: 24,
+                                          decoration: BoxDecoration(
+                                            color: AppColors.accentLime,
+                                            shape: BoxShape.circle,
+                                            border: Border.all(
+                                              color: AppColors.primary,
+                                              width: 2,
+                                            ),
+                                          ),
+                                          child: const Icon(
+                                            Icons.camera_alt_rounded,
+                                            size: 13,
+                                            color: AppColors.onAccentLime,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
@@ -996,6 +1195,64 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
         ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileAvatarCircle extends StatelessWidget {
+  const _ProfileAvatarCircle({
+    required this.avatarUrl,
+    required this.initial,
+    required this.isUploading,
+  });
+
+  final String? avatarUrl;
+  final String initial;
+  final bool isUploading;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Center(
+      child: Text(
+        initial,
+        style: Theme.of(
+          context,
+        ).textTheme.headlineMedium?.copyWith(color: AppColors.primary),
+      ),
+    );
+
+    return ClipOval(
+      child: Container(
+        width: 56,
+        height: 56,
+        color: AppColors.surfaceLowest,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (avatarUrl != null && avatarUrl!.isNotEmpty)
+              Image.network(
+                avatarUrl!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => fallback,
+              )
+            else
+              fallback,
+            if (isUploading)
+              Container(
+                color: Colors.black.withValues(alpha: 0.35),
+                alignment: Alignment.center,
+                child: const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.2,
+                    color: AppColors.accentLime,
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

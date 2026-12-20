@@ -36,6 +36,7 @@ class AuthProvider extends ChangeNotifier {
   int _daysUntilNextContextUpdate;
   bool _isLoading = false;
   bool _isContextLoading = false;
+  bool _isUploadingAvatar = false;
   bool _inOnboardingFlow = false;
   String? _errorMessage;
 
@@ -54,6 +55,7 @@ class AuthProvider extends ChangeNotifier {
   int get daysUntilNextContextUpdate => _daysUntilNextContextUpdate;
   bool get isLoading => _isLoading;
   bool get isContextLoading => _isContextLoading;
+  bool get isUploadingAvatar => _isUploadingAvatar;
   bool get isAuthenticated => _status == AuthStatus.authenticated;
   bool get needsOnboarding =>
       _status == AuthStatus.authenticated &&
@@ -271,6 +273,31 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
     } catch (_) {
       // Keep current cached user if offline.
+    }
+  }
+
+  Future<bool> uploadAvatar({
+    required List<int> bytes,
+    required String filename,
+  }) async {
+    _isUploadingAvatar = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      _user = await _authService.uploadAvatar(bytes: bytes, filename: filename);
+      _isUploadingAvatar = false;
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      _errorMessage = e.message;
+      _isUploadingAvatar = false;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      _errorMessage = 'No pudimos actualizar tu foto de perfil.';
+      _isUploadingAvatar = false;
+      notifyListeners();
+      return false;
     }
   }
 
