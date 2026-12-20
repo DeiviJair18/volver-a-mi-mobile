@@ -22,6 +22,7 @@ class AuthService {
 
   final ApiClient _apiClient;
   bool _googleInitialized = false;
+  String? _remoteGoogleClientId;
 
   Future<bool> checkHealth() async {
     final response = await _apiClient.get('/health');
@@ -78,17 +79,46 @@ class AuthService {
     return AuthResult(token: token, user: user);
   }
 
+  Future<String> _resolveGoogleServerClientId() async {
+    final fromEnv = AppConstants.resolvedGoogleServerClientId;
+    if (fromEnv.isNotEmpty) {
+      return fromEnv;
+    }
+
+    if (_remoteGoogleClientId != null && _remoteGoogleClientId!.isNotEmpty) {
+      return _remoteGoogleClientId!;
+    }
+
+    try {
+      final response = await _apiClient.get('/auth/config');
+      final data = response.data;
+      if (data is Map<String, dynamic>) {
+        final fetched = (data['google_client_id'] ?? '').toString().trim();
+        if (fetched.isNotEmpty) {
+          _remoteGoogleClientId = fetched;
+          return fetched;
+        }
+      }
+    } catch (_) {
+      // Fall through to friendly message if backend is unreachable.
+    }
+
+    return '';
+  }
+
   Future<AuthResult> loginWithGoogle({bool consentAccepted = true}) async {
     try {
-      final serverClientId = AppConstants.resolvedGoogleServerClientId;
-      final clientId = AppConstants.googleClientId.trim();
+      final serverClientId = await _resolveGoogleServerClientId();
+      final clientId = AppConstants.googleClientId.trim().isNotEmpty
+          ? AppConstants.googleClientId.trim()
+          : serverClientId;
       final isAndroid =
           !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
       if (isAndroid && serverClientId.isEmpty) {
         throw const ApiException(
           message:
-              'Falta configurar GOOGLE_CLIENT_ID para iniciar con Google. Puedes usar tu correo y contraseña.',
+              'No encontramos GOOGLE_CLIENT_ID en la app ni en el servidor. Reinicia php artisan serve o inicia sesión con tu correo.',
         );
       }
 
