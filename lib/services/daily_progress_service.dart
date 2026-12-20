@@ -1,6 +1,7 @@
 import '../core/api_client.dart';
 import '../models/daily_checkin.dart';
 import '../models/daily_message.dart';
+import '../models/inspiration_item.dart';
 import '../models/lesson.dart';
 
 class DailyProgressService {
@@ -23,6 +24,22 @@ class DailyProgressService {
         .whereType<Map<String, dynamic>>()
         .map(LessonModel.fromJson)
         .toList();
+  }
+
+  Future<List<InspirationItemModel>> getDailyMedia() async {
+    final response = await _apiClient.get('/daily-media');
+    final data = response.data;
+    final rawList = data is Map<String, dynamic> ? data['data'] : data;
+    if (rawList is! List) return const [];
+    return rawList.whereType<Map<String, dynamic>>().map((raw) {
+      final normalized = Map<String, dynamic>.from(raw);
+      normalized['type'] = 'video';
+      final contentText = normalized['content']?.toString().trim() ?? '';
+      if (contentText.isNotEmpty) {
+        normalized['summary'] = contentText;
+      }
+      return InspirationItemModel.fromJson(normalized);
+    }).toList();
   }
 
   Future<DailyMessageModel> toggleFavorite(int dailyMessageId) async {

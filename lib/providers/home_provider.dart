@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../core/api_client.dart';
 import '../models/daily_checkin.dart';
 import '../models/daily_message.dart';
+import '../models/inspiration_item.dart';
 import '../models/lesson.dart';
 import '../services/daily_progress_service.dart';
 import '../services/notification_service.dart';
@@ -13,10 +14,12 @@ class HomeProvider extends ChangeNotifier {
     DailyMessageModel? initialMessage,
     List<DailyCheckinModel> initialCheckins = const [],
     List<LessonModel> initialLessons = const [],
+    List<InspirationItemModel> initialDailyMedia = const [],
     this.enableNotifications = true,
   }) : _dailyMessage = initialMessage,
        _checkins = List<DailyCheckinModel>.from(initialCheckins),
-       _lessons = List<LessonModel>.from(initialLessons);
+       _lessons = List<LessonModel>.from(initialLessons),
+       _dailyMedia = List<InspirationItemModel>.from(initialDailyMedia);
 
   final DailyProgressService _service;
   final bool enableNotifications;
@@ -24,6 +27,7 @@ class HomeProvider extends ChangeNotifier {
   DailyMessageModel? _dailyMessage;
   List<DailyCheckinModel> _checkins;
   List<LessonModel> _lessons;
+  List<InspirationItemModel> _dailyMedia;
   bool _isLoading = false;
   bool _isSyncingUpdates = false;
   bool _isTogglingFavorite = false;
@@ -34,6 +38,7 @@ class HomeProvider extends ChangeNotifier {
   DailyMessageModel? get dailyMessage => _dailyMessage;
   List<DailyCheckinModel> get checkins => List.unmodifiable(_checkins);
   List<LessonModel> get lessons => List.unmodifiable(_lessons);
+  List<InspirationItemModel> get dailyMedia => List.unmodifiable(_dailyMedia);
   bool get isLoading => _isLoading;
   bool get isTogglingFavorite => _isTogglingFavorite;
   bool get isSavingCheckin => _isSavingCheckin;
@@ -56,6 +61,7 @@ class HomeProvider extends ChangeNotifier {
     _dailyMessage = null;
     _checkins = [];
     _lessons = [];
+    _dailyMedia = [];
     _errorMessage = null;
     _checkinErrorMessage = null;
     _isLoading = false;
@@ -73,10 +79,12 @@ class HomeProvider extends ChangeNotifier {
         _service.getTodayMessage(),
         _service.getCheckins(limit: 14),
         _safeGetLessons(),
+        _safeGetDailyMedia(),
       ]);
       _dailyMessage = results[0] as DailyMessageModel;
       _checkins = _sortedCheckins(results[1] as List<DailyCheckinModel>);
       _lessons = results[2] as List<LessonModel>;
+      _dailyMedia = results[3] as List<InspirationItemModel>;
       await _notifyIfNewAdminContent();
     } on ApiException catch (e) {
       _errorMessage = e.message;
@@ -98,9 +106,11 @@ class HomeProvider extends ChangeNotifier {
       final results = await Future.wait<dynamic>([
         _service.getTodayMessage(),
         _safeGetLessons(),
+        _safeGetDailyMedia(),
       ]);
       final fetchedMessage = results[0] as DailyMessageModel;
       final fetchedLessons = results[1] as List<LessonModel>;
+      final fetchedMedia = results[2] as List<InspirationItemModel>;
 
       final messageChanged =
           _dailyMessage?.id != fetchedMessage.id ||
@@ -118,10 +128,19 @@ class HomeProvider extends ChangeNotifier {
                   _lessons.first.content != fetchedLessons.first.content ||
                   _lessons.first.title != fetchedLessons.first.title));
 
+      final mediaChanged =
+          _dailyMedia.length != fetchedMedia.length ||
+          (_dailyMedia.isNotEmpty &&
+              fetchedMedia.isNotEmpty &&
+              (_dailyMedia.first.id != fetchedMedia.first.id ||
+                  _dailyMedia.first.url != fetchedMedia.first.url ||
+                  _dailyMedia.first.title != fetchedMedia.first.title));
+
       _dailyMessage = fetchedMessage;
       _lessons = fetchedLessons;
+      _dailyMedia = fetchedMedia;
 
-      if (messageChanged || lessonsChanged) {
+      if (messageChanged || lessonsChanged || mediaChanged) {
         notifyListeners();
       }
 
@@ -138,6 +157,14 @@ class HomeProvider extends ChangeNotifier {
       return await _service.getLessons();
     } catch (_) {
       return _lessons;
+    }
+  }
+
+  Future<List<InspirationItemModel>> _safeGetDailyMedia() async {
+    try {
+      return await _service.getDailyMedia();
+    } catch (_) {
+      return _dailyMedia;
     }
   }
 

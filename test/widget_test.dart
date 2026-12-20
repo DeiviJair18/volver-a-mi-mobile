@@ -712,4 +712,88 @@ void main() {
       expect(aspectRatio.aspectRatio, closeTo(9 / 16, 0.001));
     },
   );
+
+  testWidgets(
+    'HomeScreen renders Compartido hoy below Lecciones del creador and opens embedded player',
+    (WidgetTester tester) async {
+      final apiClient = buildTestApiClient();
+      final authProvider = AuthProvider(
+        authService: AuthService(apiClient),
+        onboardingService: OnboardingService(apiClient),
+        initialStatus: AuthStatus.authenticated,
+        initialUser: const UserModel(
+          id: 1,
+          name: 'Valeria QA',
+          email: 'qa@volverami.local',
+          daysSinceStart: 4,
+          daysUntilStart: 0,
+          hasOnboarding: true,
+        ),
+      );
+      final homeProvider = HomeProvider(
+        DailyProgressService(apiClient),
+        enableNotifications: false,
+        initialMessage: DailyMessageModel(
+          id: 10,
+          message: 'Hoy elige tu calma.',
+          messageDate: DateTime.now(),
+          isFavorite: false,
+          dayNumber: 4,
+        ),
+        initialLessons: const [
+          LessonModel(
+            id: 1,
+            title: 'Límite de hoy',
+            content: 'Cuida tu energía.',
+          ),
+        ],
+        initialDailyMedia: const [
+          InspirationItemModel(
+            id: 77,
+            type: 'video',
+            title: 'TikTok que me inspiró hoy',
+            summary: 'Quería compartírselos hoy.',
+            url: 'https://www.tiktok.com/@calma/video/7400000000000000099',
+            embedUrl: 'https://www.tiktok.com/embed/v2/7400000000000000099',
+            isVertical: true,
+          ),
+        ],
+      );
+      final challengesProvider = ChallengesProvider(enablePersistence: false);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<HomeProvider>.value(value: homeProvider),
+            ChangeNotifierProvider<ChallengesProvider>.value(
+              value: challengesProvider,
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const HomeScreen(autoLoad: false),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.scrollUntilVisible(
+        find.text('TikTok que me inspiró hoy'),
+        220,
+      );
+      await tester.pump();
+
+      expect(find.text('Lecciones del creador'), findsOneWidget);
+      expect(find.text('Compartido hoy'), findsOneWidget);
+      expect(find.text('Solo hoy · 1'), findsOneWidget);
+      expect(find.text('TikTok que me inspiró hoy'), findsOneWidget);
+
+      await tester.tap(find.text('TikTok que me inspiró hoy'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(InspirationPlayerScreen), findsOneWidget);
+      expect(find.text('Abrir en TikTok'), findsOneWidget);
+    },
+  );
 }

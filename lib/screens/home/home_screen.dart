@@ -4,10 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/daily_checkin.dart';
+import '../../models/inspiration_item.dart';
 import '../../models/lesson.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/challenges_provider.dart';
@@ -17,6 +19,7 @@ import '../../widgets/app_card.dart';
 import '../../widgets/app_gradient_background.dart';
 import '../../widgets/mascot_widget.dart';
 import '../../widgets/mood_pill.dart';
+import '../inspiration/inspiration_player_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, this.autoLoad = true});
@@ -183,6 +186,65 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             : null,
       ),
     );
+  }
+
+  Future<void> _openDailyMedia(InspirationItemModel item) async {
+    if (item.hasEmbed) {
+      final router = GoRouter.maybeOf(context);
+      if (router != null) {
+        await router.push('/home/inspiration/player', extra: item);
+      } else {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => InspirationPlayerScreen(item: item),
+          ),
+        );
+      }
+      return;
+    }
+
+    final rawUrl = (item.url ?? '').trim();
+    final uri = Uri.tryParse(rawUrl);
+    if (rawUrl.isEmpty || uri == null || !uri.hasScheme) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Este recurso todavía no tiene un enlace válido.'),
+            ),
+          );
+      }
+      return;
+    }
+
+    try {
+      var launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!launched) {
+        launched = await launchUrl(uri, mode: LaunchMode.platformDefault);
+      }
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text(
+                'No encontramos una aplicación o navegador para abrir este enlace.',
+              ),
+            ),
+          );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('No pudimos abrir el enlace en este dispositivo.'),
+            ),
+          );
+      }
+    }
   }
 
   @override
@@ -873,6 +935,201 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         Icons.chevron_right_rounded,
                                         color: AppColors.primary,
                                       ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  if (home.dailyMedia.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.xl),
+                    Semantics(
+                      identifier: 'section_daily_media',
+                      label: 'Videos y publicaciones compartidos hoy',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Compartido hoy',
+                                style: textTheme.titleMedium,
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.softMint,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.pill,
+                                  ),
+                                  border: Border.all(
+                                    color: AppColors.accentLime,
+                                  ),
+                                ),
+                                child: Text(
+                                  'Solo hoy · ${home.dailyMedia.length}',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: AppColors.onAccentLime,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          ...home.dailyMedia.map((mediaItem) {
+                            final platform =
+                                mediaItem.platformLabel ?? 'Video';
+                            final hasThumb =
+                                mediaItem.thumbnailUrl != null &&
+                                mediaItem.thumbnailUrl!.trim().isNotEmpty;
+                            final note = mediaItem.summary?.trim() ?? '';
+
+                            return Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.sm,
+                              ),
+                              child: AppCard(
+                                borderRadius: AppRadii.lg,
+                                padding: const EdgeInsets.all(12),
+                                semanticsId: 'card_daily_media_${mediaItem.id}',
+                                semanticsLabel:
+                                    '$platform de hoy: ${mediaItem.title}',
+                                onTap: () => _openDailyMedia(mediaItem),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(14),
+                                      child: SizedBox(
+                                        width: 76,
+                                        height: 76,
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          children: [
+                                            if (hasThumb)
+                                              Image.network(
+                                                mediaItem.thumbnailUrl!.trim(),
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (_, _, _) =>
+                                                    _DailyMediaThumbFallback(
+                                                      platform: platform,
+                                                    ),
+                                              )
+                                            else
+                                              _DailyMediaThumbFallback(
+                                                platform: platform,
+                                              ),
+                                            Center(
+                                              child: Container(
+                                                width: 32,
+                                                height: 32,
+                                                decoration: BoxDecoration(
+                                                  color: AppColors.charcoal
+                                                      .withValues(alpha: 0.72),
+                                                  shape: BoxShape.circle,
+                                                ),
+                                                child: const Icon(
+                                                  Icons.play_arrow_rounded,
+                                                  color: AppColors.accentLime,
+                                                  size: 20,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.md),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 3,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: AppColors.softPeach,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                        AppRadii.pill,
+                                                      ),
+                                                ),
+                                                child: Text(
+                                                  platform,
+                                                  style: textTheme.labelSmall
+                                                      ?.copyWith(
+                                                        color: AppColors
+                                                            .onSecondary,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        fontSize: 11,
+                                                      ),
+                                                ),
+                                              ),
+                                              if (mediaItem.hasEmbed) ...[
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  'Ver aquí',
+                                                  style: textTheme.labelSmall
+                                                      ?.copyWith(
+                                                        color:
+                                                            AppColors.primary,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        fontSize: 11,
+                                                      ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            mediaItem.title,
+                                            style: textTheme.titleMedium
+                                                ?.copyWith(fontSize: 15),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          if (note.isNotEmpty) ...[
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              note,
+                                              style: textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color: AppColors
+                                                        .onSurfaceVariant,
+                                                    height: 1.35,
+                                                  ),
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Icon(
+                                      mediaItem.hasEmbed
+                                          ? Icons.play_circle_fill_rounded
+                                          : Icons.open_in_new_rounded,
+                                      color: AppColors.primary,
+                                      size: 22,
                                     ),
                                   ],
                                 ),
@@ -1714,6 +1971,31 @@ class _LessonDetailSheet extends StatelessWidget {
             onPressed: () => Navigator.of(context).pop(),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DailyMediaThumbFallback extends StatelessWidget {
+  const _DailyMediaThumbFallback({required this.platform});
+
+  final String platform;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = switch (platform) {
+      'TikTok' => const [AppColors.charcoal, Color(0xFF3E2656)],
+      'Instagram' => const [Color(0xFF833AB4), Color(0xFFF69D73)],
+      _ => const [AppColors.primary, AppColors.tertiary],
+    };
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: colors,
+        ),
       ),
     );
   }
