@@ -1,8 +1,27 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
+
+class NotificationTapTarget {
+  const NotificationTapTarget({required this.kind, this.itemId});
+
+  final String kind; // 'quote' | 'lesson' | 'media'
+  final int? itemId;
+
+  static NotificationTapTarget? parse(String? payload) {
+    if (payload == null || payload.trim().isEmpty) return null;
+    final parts = payload.trim().split(':');
+    if (parts.isEmpty) return null;
+    final kind = parts[0];
+    if (kind != 'quote' && kind != 'lesson' && kind != 'media') return null;
+    final id = parts.length > 1 ? int.tryParse(parts[1]) : null;
+    return NotificationTapTarget(kind: kind, itemId: id);
+  }
+}
 
 class ReminderSettings {
   const ReminderSettings({
@@ -35,6 +54,7 @@ class NotificationService {
   static const int _dailyReminderId = 1001;
   static const int _adminQuoteNotificationId = 2001;
   static const int _adminLessonNotificationId = 2002;
+  static const int _adminMediaNotificationId = 2003;
   static const String _prefEnabledKey = 'volver_a_mi_daily_reminder_enabled';
   static const String _prefHourKey = 'volver_a_mi_daily_reminder_hour';
   static const String _prefMinuteKey = 'volver_a_mi_daily_reminder_minute';
@@ -42,11 +62,35 @@ class NotificationService {
       'volver_a_mi_last_notified_quote_id';
   static const String _prefLastNotifiedLessonIdKey =
       'volver_a_mi_last_notified_lesson_id';
+  static const String _prefLastNotifiedMediaIdKey =
+      'volver_a_mi_last_notified_media_id';
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
+  final StreamController<NotificationTapTarget> _tapController =
+      StreamController<NotificationTapTarget>.broadcast();
+
+  NotificationTapTarget? _pendingTapTarget;
   bool _initialized = false;
   bool _timezonesInitialized = false;
+
+  Stream<NotificationTapTarget> get onNotificationTap => _tapController.stream;
+
+  NotificationTapTarget? consumePendingTapTarget() {
+    final target = _pendingTapTarget;
+    _pendingTapTarget = null;
+    return target;
+  }
+
+  void dispatchTapPayload(String? payload) {
+    final target = NotificationTapTarget.parse(payload);
+    if (target == null) return;
+    if (_tapController.hasListener) {
+      _tapController.add(target);
+    } else {
+      _pendingTapTarget = target;
+    }
+  }
 
   bool get isPlatformSupported =>
       !kIsWeb &&
@@ -73,7 +117,22 @@ class NotificationService {
     );
 
     try {
-      await _plugin.initialize(settings: initSettings);
+      await _plugin.initialize(
+        settings: initSettings,
+        onDidReceiveNotificationResponse: (response) {
+          dispatchTapPayload(response.payload);
+        },
+      );
+
+      final launchDetails = await _plugin.getNotificationAppLaunchDetails();
+      if (launchDetails?.didNotificationLaunchApp == true) {
+        final payload = launchDetails?.notificationResponse?.payload;
+        final target = NotificationTapTarget.parse(payload);
+        if (target != null) {
+          _pendingTapTarget = target;
+        }
+      }
+
       _initialized = true;
     } catch (_) {
       // Keep app stable on environments without native notification channels.
@@ -193,6 +252,7 @@ class NotificationService {
             'Tómate un minuto para leer tu mensaje del día y registrar cómo te sientes.',
         scheduledDate: scheduled,
         notificationDetails: details,
+        payload: 'quote',
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         matchDateTimeComponents: DateTimeComponents.time,
       );
@@ -225,6 +285,7 @@ class NotificationService {
     required int id,
     required String title,
     required String body,
+    String? payload,
   }) async {
     if (!isPlatformSupported) return false;
     await initialize();
@@ -235,9 +296,9 @@ class NotificationService {
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
         'volver_a_mi_admin_updates',
-        'Mensajes y lecciones del creador',
+        'Contenido diario del creador',
         channelDescription:
-            'Avisos cuando el creador publica una nueva frase del día o una nueva lección.',
+            'Avisos cuando el creador publica una frase del día, una lección o un video/post compartido hoy.',
         importance: Importance.high,
         priority: Priority.high,
       ),
@@ -254,6 +315,7 @@ class NotificationService {
         title: title,
         body: body,
         notificationDetails: details,
+        payload: payload,
       );
       return true;
     } catch (_) {
@@ -268,6 +330,10 @@ class NotificationService {
     int? latestLessonId,
     String? lessonTitle,
     String? lessonBody,
+    int? latestMediaId,
+    String? mediaTitle,
+    String? mediaPlatform,
+    String? mediaBody,
   }) async {
     if (!isPlatformSupported) return;
 
@@ -288,6 +354,7 @@ class NotificationService {
             id: _adminQuoteNotificationId,
             title: title,
             body: quoteBody.trim(),
+            payload: 'quote:$quoteId',
           );
         }
       }
@@ -306,6 +373,27 @@ class NotificationService {
             id: _adminLessonNotificationId,
             title: title,
             body: lessonBody.trim(),
+            payload: 'lesson:$latestLessonId',
+          );
+        }
+      }
+
+      if (latestMediaId != null && latestMediaId > 0) {
+        final lastMediaId = prefs.getInt(_prefLastNotifiedMediaIdKey);
+        final resolvedBody = (mediaTitle != null && mediaTitle.trim().isNotEmpty)
+            ? mediaTitle.trim()
+            : (mediaBody?.trim() ?? '');
+        if (lastMediaId != latestMediaId && resolvedBody.isNotEmpty) {
+          await prefs.setInt(_prefLastNotifiedMediaIdKey, latestMediaId);
+          final platform =
+              (mediaPlatform != null && mediaPlatform.trim().isNotEmpty)
+              ? mediaPlatform.trim()
+              : 'Video';
+          await showInstantNotification(
+            id: _adminMediaNotificationId,
+            title: 'Compartido hoy · $platform',
+            body: resolvedBody,
+            payload: 'media:$latestMediaId',
           );
         }
       }

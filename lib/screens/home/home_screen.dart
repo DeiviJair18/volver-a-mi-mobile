@@ -14,6 +14,7 @@ import '../../models/lesson.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/challenges_provider.dart';
 import '../../providers/home_provider.dart';
+import '../../services/notification_service.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_gradient_background.dart';
@@ -57,6 +58,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   ];
 
   Timer? _updatesTimer;
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _quoteCardKey = GlobalKey();
+  final GlobalKey _lessonsSectionKey = GlobalKey();
+  final GlobalKey _dailyMediaSectionKey = GlobalKey();
+  HomeProvider? _observedHomeProvider;
 
   @override
   void initState() {
@@ -78,9 +84,78 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final provider = context.read<HomeProvider>();
+    if (_observedHomeProvider != provider) {
+      _observedHomeProvider?.removeListener(_onHomeProviderChanged);
+      _observedHomeProvider = provider;
+      _observedHomeProvider?.addListener(_onHomeProviderChanged);
+      _onHomeProviderChanged();
+    }
+  }
+
+  void _onHomeProviderChanged() {
+    if (!mounted) return;
+    final target = _observedHomeProvider?.consumeNotificationTarget();
+    if (target == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _navigateToNotificationTarget(target);
+    });
+  }
+
+  Future<void> _navigateToNotificationTarget(
+    NotificationTapTarget target,
+  ) async {
+    final home = context.read<HomeProvider>();
+
+    if (target.kind == 'media') {
+      await _scrollToKey(_dailyMediaSectionKey);
+      if (!mounted || home.dailyMedia.isEmpty) return;
+      final item = target.itemId != null
+          ? home.dailyMedia.firstWhere(
+              (m) => m.id == target.itemId,
+              orElse: () => home.dailyMedia.first,
+            )
+          : home.dailyMedia.first;
+      await _openDailyMedia(item);
+      return;
+    }
+
+    if (target.kind == 'lesson') {
+      await _scrollToKey(_lessonsSectionKey);
+      if (!mounted || home.lessons.isEmpty) return;
+      final lesson = target.itemId != null
+          ? home.lessons.firstWhere(
+              (l) => l.id == target.itemId,
+              orElse: () => home.lessons.first,
+            )
+          : home.lessons.first;
+      _openLessonSheet(lesson);
+      return;
+    }
+
+    if (target.kind == 'quote') {
+      await _scrollToKey(_quoteCardKey);
+    }
+  }
+
+  Future<void> _scrollToKey(GlobalKey key) async {
+    final targetContext = key.currentContext;
+    if (targetContext == null) return;
+    await Scrollable.ensureVisible(
+      targetContext,
+      duration: const Duration(milliseconds: 360),
+      curve: Curves.easeOutCubic,
+      alignment: 0.12,
+    );
+  }
+
   void _startUpdatesTimer() {
     _updatesTimer?.cancel();
-    _updatesTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+    _updatesTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (!mounted) return;
       context.read<HomeProvider>().syncAdminUpdates();
     });
@@ -103,6 +178,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     _updatesTimer?.cancel();
+    _observedHomeProvider?.removeListener(_onHomeProviderChanged);
+    _scrollController.dispose();
     if (widget.autoLoad) {
       WidgetsBinding.instance.removeObserver(this);
     }
@@ -276,6 +353,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             color: AppColors.primary,
             onRefresh: _refresh,
             child: SingleChildScrollView(
+              controller: _scrollController,
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.pageMargin,
@@ -567,6 +645,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
                   // Coral Daily Message Card
                   Semantics(
+                    key: _quoteCardKey,
                     identifier: 'card_daily_message',
                     label: 'Mensaje del día',
                     child: Container(
@@ -837,6 +916,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   if (home.lessons.isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.xl),
                     Semantics(
+                      key: _lessonsSectionKey,
                       identifier: 'section_creator_lessons',
                       label: 'Lecciones del creador',
                       child: Column(
@@ -949,6 +1029,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   if (home.dailyMedia.isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.xl),
                     Semantics(
+                      key: _dailyMediaSectionKey,
                       identifier: 'section_daily_media',
                       label: 'Videos y publicaciones compartidos hoy',
                       child: Column(

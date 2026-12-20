@@ -28,6 +28,7 @@ class HomeProvider extends ChangeNotifier {
   List<DailyCheckinModel> _checkins;
   List<LessonModel> _lessons;
   List<InspirationItemModel> _dailyMedia;
+  NotificationTapTarget? _pendingNotificationTarget;
   bool _isLoading = false;
   bool _isSyncingUpdates = false;
   bool _isTogglingFavorite = false;
@@ -39,6 +40,19 @@ class HomeProvider extends ChangeNotifier {
   List<DailyCheckinModel> get checkins => List.unmodifiable(_checkins);
   List<LessonModel> get lessons => List.unmodifiable(_lessons);
   List<InspirationItemModel> get dailyMedia => List.unmodifiable(_dailyMedia);
+  NotificationTapTarget? get pendingNotificationTarget =>
+      _pendingNotificationTarget;
+
+  void requestOpenNotificationTarget(NotificationTapTarget target) {
+    _pendingNotificationTarget = target;
+    notifyListeners();
+  }
+
+  NotificationTapTarget? consumeNotificationTarget() {
+    final target = _pendingNotificationTarget;
+    _pendingNotificationTarget = null;
+    return target;
+  }
   bool get isLoading => _isLoading;
   bool get isTogglingFavorite => _isTogglingFavorite;
   bool get isSavingCheckin => _isSavingCheckin;
@@ -62,6 +76,7 @@ class HomeProvider extends ChangeNotifier {
     _checkins = [];
     _lessons = [];
     _dailyMedia = [];
+    _pendingNotificationTarget = null;
     _errorMessage = null;
     _checkinErrorMessage = null;
     _isLoading = false;
@@ -121,20 +136,10 @@ class HomeProvider extends ChangeNotifier {
           _dailyMessage?.isFavorite != fetchedMessage.isFavorite;
 
       final lessonsChanged =
-          _lessons.length != fetchedLessons.length ||
-          (_lessons.isNotEmpty &&
-              fetchedLessons.isNotEmpty &&
-              (_lessons.first.id != fetchedLessons.first.id ||
-                  _lessons.first.content != fetchedLessons.first.content ||
-                  _lessons.first.title != fetchedLessons.first.title));
+          _lessonsSignature(_lessons) != _lessonsSignature(fetchedLessons);
 
       final mediaChanged =
-          _dailyMedia.length != fetchedMedia.length ||
-          (_dailyMedia.isNotEmpty &&
-              fetchedMedia.isNotEmpty &&
-              (_dailyMedia.first.id != fetchedMedia.first.id ||
-                  _dailyMedia.first.url != fetchedMedia.first.url ||
-                  _dailyMedia.first.title != fetchedMedia.first.title));
+          _mediaSignature(_dailyMedia) != _mediaSignature(fetchedMedia);
 
       _dailyMessage = fetchedMessage;
       _lessons = fetchedLessons;
@@ -151,6 +156,17 @@ class HomeProvider extends ChangeNotifier {
       _isSyncingUpdates = false;
     }
   }
+
+  String _lessonsSignature(List<LessonModel> items) => items
+      .map((l) => '${l.id}|${l.title ?? ''}|${l.content}')
+      .join(';;');
+
+  String _mediaSignature(List<InspirationItemModel> items) => items
+      .map(
+        (m) =>
+            '${m.id}|${m.title}|${m.url ?? ''}|${m.thumbnailUrl ?? ''}|${m.summary ?? ''}',
+      )
+      .join(';;');
 
   Future<List<LessonModel>> _safeGetLessons() async {
     try {
@@ -173,6 +189,7 @@ class HomeProvider extends ChangeNotifier {
 
     final quote = _dailyMessage;
     final latestLesson = _lessons.isNotEmpty ? _lessons.first : null;
+    final latestMedia = _dailyMedia.isNotEmpty ? _dailyMedia.first : null;
 
     await NotificationService.instance.notifyIfNewAdminContent(
       quoteId: (quote != null && quote.isFromAdmin) ? quote.adminQuoteId : null,
@@ -181,6 +198,10 @@ class HomeProvider extends ChangeNotifier {
       latestLessonId: latestLesson?.id,
       lessonTitle: latestLesson?.displayTitle,
       lessonBody: latestLesson?.content,
+      latestMediaId: latestMedia?.id,
+      mediaTitle: latestMedia?.title,
+      mediaPlatform: latestMedia?.platformLabel,
+      mediaBody: latestMedia?.summary,
     );
   }
 

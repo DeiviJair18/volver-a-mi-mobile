@@ -34,6 +34,7 @@ import 'package:volver_a_mi_mobile/services/auth_service.dart';
 import 'package:volver_a_mi_mobile/services/chat_service.dart';
 import 'package:volver_a_mi_mobile/services/daily_progress_service.dart';
 import 'package:volver_a_mi_mobile/services/inspiration_service.dart';
+import 'package:volver_a_mi_mobile/services/notification_service.dart';
 import 'package:volver_a_mi_mobile/services/onboarding_service.dart';
 import 'package:volver_a_mi_mobile/services/story_service.dart';
 
@@ -795,6 +796,101 @@ void main() {
 
       expect(find.byType(InspirationPlayerScreen), findsOneWidget);
       expect(find.text('Abrir en TikTok'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Notification tap target opens lesson modal or embedded media player automatically',
+    (WidgetTester tester) async {
+      final parsedMedia = NotificationTapTarget.parse('media:77');
+      expect(parsedMedia?.kind, 'media');
+      expect(parsedMedia?.itemId, 77);
+
+      final apiClient = buildTestApiClient();
+      final authProvider = AuthProvider(
+        authService: AuthService(apiClient),
+        onboardingService: OnboardingService(apiClient),
+        initialStatus: AuthStatus.authenticated,
+        initialUser: const UserModel(
+          id: 1,
+          name: 'Valeria QA',
+          email: 'qa@volverami.local',
+          daysSinceStart: 4,
+          daysUntilStart: 0,
+          hasOnboarding: true,
+        ),
+      );
+      final homeProvider = HomeProvider(
+        DailyProgressService(apiClient),
+        enableNotifications: false,
+        initialMessage: DailyMessageModel(
+          id: 10,
+          message: 'Hoy elige tu calma.',
+          messageDate: DateTime.now(),
+          isFavorite: false,
+          dayNumber: 4,
+        ),
+        initialLessons: const [
+          LessonModel(
+            id: 5,
+            title: 'Lección desde notificación',
+            content: 'Contenido completo abierto al tocar la notificación.',
+          ),
+        ],
+        initialDailyMedia: const [
+          InspirationItemModel(
+            id: 77,
+            type: 'video',
+            title: 'Reel motivador de hoy',
+            url: 'https://www.instagram.com/reel/AbCd123/',
+            embedUrl: 'https://www.instagram.com/reel/AbCd123/embed',
+            isVertical: true,
+          ),
+        ],
+      );
+      final challengesProvider = ChallengesProvider(enablePersistence: false);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<HomeProvider>.value(value: homeProvider),
+            ChangeNotifierProvider<ChallengesProvider>.value(
+              value: challengesProvider,
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const HomeScreen(autoLoad: false),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // Tapping a lesson notification opens its reading modal directly
+      homeProvider.requestOpenNotificationTarget(
+        const NotificationTapTarget(kind: 'lesson', itemId: 5),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Entendido'), findsOneWidget);
+      expect(
+        find.text('Contenido completo abierto al tocar la notificación.'),
+        findsNWidgets(2),
+      );
+
+      // Dismiss modal
+      await tester.tap(find.text('Entendido'));
+      await tester.pumpAndSettle();
+
+      // Tapping a daily media notification opens InspirationPlayerScreen directly
+      homeProvider.requestOpenNotificationTarget(
+        const NotificationTapTarget(kind: 'media', itemId: 77),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(InspirationPlayerScreen), findsOneWidget);
+      expect(find.text('Abrir en Instagram'), findsOneWidget);
     },
   );
 }
