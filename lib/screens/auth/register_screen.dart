@@ -78,7 +78,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!ok && auth.errorMessage != null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(auth.errorMessage!)));
+        ..showSnackBar(
+          SnackBar(
+            content: Text(auth.errorMessage!),
+            backgroundColor: AppColors.error,
+          ),
+        );
     }
   }
 

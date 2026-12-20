@@ -1,9 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../core/api_client.dart';
 import '../core/constants.dart';
 import '../models/user.dart';
+
+class GoogleSignInCancelledException implements Exception {
+  const GoogleSignInCancelledException();
+}
 
 class AuthResult {
   const AuthResult({required this.token, required this.user});
@@ -75,14 +80,22 @@ class AuthService {
 
   Future<AuthResult> loginWithGoogle({bool consentAccepted = true}) async {
     try {
+      final serverClientId = AppConstants.resolvedGoogleServerClientId;
+      final clientId = AppConstants.googleClientId.trim();
+      final isAndroid =
+          !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+      if (isAndroid && serverClientId.isEmpty) {
+        throw const ApiException(
+          message:
+              'Falta configurar GOOGLE_CLIENT_ID para iniciar con Google. Puedes usar tu correo y contraseña.',
+        );
+      }
+
       if (!_googleInitialized) {
         await GoogleSignIn.instance.initialize(
-          clientId: AppConstants.googleClientId.isEmpty
-              ? null
-              : AppConstants.googleClientId,
-          serverClientId: AppConstants.googleServerClientId.isEmpty
-              ? null
-              : AppConstants.googleServerClientId,
+          clientId: isAndroid ? null : (clientId.isEmpty ? null : clientId),
+          serverClientId: serverClientId.isEmpty ? null : serverClientId,
         );
         _googleInitialized = true;
       }
@@ -90,7 +103,7 @@ class AuthService {
       if (!GoogleSignIn.instance.supportsAuthenticate()) {
         throw const ApiException(
           message:
-              'Continuar con Google no está configurado en esta plataforma todavía. Usa tu correo y contraseña para ingresar.',
+              'Continuar con Google no está disponible en esta plataforma todavía. Usa tu correo y contraseña para ingresar.',
         );
       }
 
@@ -100,7 +113,7 @@ class AuthService {
       if (idToken == null || idToken.isEmpty) {
         throw const ApiException(
           message:
-              'Google no devolvió un token de identidad. Verifica GOOGLE_CLIENT_ID o inicia sesión con tu correo.',
+              'Google no devolvió un token de identidad válido. Verifica GOOGLE_CLIENT_ID o inicia sesión con tu correo.',
         );
       }
 
@@ -118,32 +131,44 @@ class AuthService {
       }
 
       return AuthResult(token: token, user: user);
+    } on GoogleSignInCancelledException {
+      rethrow;
     } on ApiException {
       rethrow;
     } on GoogleSignInException catch (error) {
-      if (error.code == GoogleSignInExceptionCode.canceled) {
+      if (error.code == GoogleSignInExceptionCode.canceled ||
+          error.code == GoogleSignInExceptionCode.interrupted) {
+        throw const GoogleSignInCancelledException();
+      }
+      if (error.code == GoogleSignInExceptionCode.clientConfigurationError ||
+          error.code == GoogleSignInExceptionCode.providerConfigurationError) {
         throw const ApiException(
-          message: 'Cancelaste el inicio de sesión con Google.',
+          message:
+              'No se pudo validar la configuración de Google Sign-In en este dispositivo. Revisa GOOGLE_CLIENT_ID o usa tu correo.',
         );
       }
       throw const ApiException(
         message:
-            'Google Sign-In aún no está configurado en este dispositivo. Puedes iniciar sesión con tu correo y contraseña.',
+            'No pudimos completar el acceso con Google. Revisa tu conexión a internet o intenta con tu correo.',
       );
     } on UnsupportedError {
       throw const ApiException(
         message:
             'Continuar con Google no está disponible en este entorno. Usa tu correo y contraseña.',
       );
-    } on PlatformException {
+    } on PlatformException catch (error) {
+      final code = error.code.toLowerCase();
+      if (code.contains('cancel')) {
+        throw const GoogleSignInCancelledException();
+      }
       throw const ApiException(
         message:
-            'Google Sign-In aún no cuenta con un Client ID configurado en este dispositivo. Usa tu correo y contraseña.',
+            'Ocurrió un problema de configuración o conexión con Google Play Services. Intenta nuevamente o usa tu correo.',
       );
     } catch (_) {
       throw const ApiException(
         message:
-            'No se pudo iniciar con Google en este dispositivo. Verifica la configuración o usa tu correo y contraseña.',
+            'No se pudo iniciar con Google en este dispositivo. Verifica tu conexión o usa tu correo y contraseña.',
       );
     }
   }
@@ -157,6 +182,13 @@ class AuthService {
     try {
       await _apiClient.post('/auth/logout');
     } finally {
+      if (_googleInitialized) {
+        try {
+          await GoogleSignIn.instance.signOut();
+        } catch (_) {
+          // Ignore Google sign-out errors during local logout cleanup.
+        }
+      }
       await _apiClient.tokenStorage.deleteToken();
     }
   }

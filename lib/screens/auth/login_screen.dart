@@ -55,7 +55,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (!mounted) return;
     if (!ok && auth.errorMessage != null) {
-      _showMessage(auth.errorMessage!, isError: false);
+      _showMessage(auth.errorMessage!, isError: true);
     }
   }
 

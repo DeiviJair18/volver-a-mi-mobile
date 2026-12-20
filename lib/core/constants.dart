@@ -11,6 +11,15 @@ class AppConstants {
     'GOOGLE_SERVER_CLIENT_ID',
   );
 
+  /// On Android (`google_sign_in` 7.x), the Web Client ID must be passed via
+  /// `serverClientId` so Google returns an `idToken` matching the backend `aud`.
+  static String get resolvedGoogleServerClientId {
+    if (googleServerClientId.trim().isNotEmpty) {
+      return googleServerClientId.trim();
+    }
+    return googleClientId.trim();
+  }
+
   static String get apiBaseUrl {
     if (_envBaseUrl.trim().isNotEmpty) {
       return _envBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');

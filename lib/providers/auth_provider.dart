@@ -187,11 +187,15 @@ class AuthProvider extends ChangeNotifier {
     try {
       final result = await _authService.loginWithGoogle(consentAccepted: true);
       _user = result.user;
-      _userContext = null;
+      _clearContextCache();
       _status = AuthStatus.authenticated;
       _inOnboardingFlow = !result.user.isOnboardingCompleted;
       _setLoading(false);
       return true;
+    } on GoogleSignInCancelledException {
+      _errorMessage = null;
+      _setLoading(false);
+      return false;
     } on ApiException catch (e) {
       _errorMessage = e.message;
       _setLoading(false);
