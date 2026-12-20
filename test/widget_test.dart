@@ -25,6 +25,7 @@ import 'package:volver_a_mi_mobile/screens/auth/login_screen.dart';
 import 'package:volver_a_mi_mobile/screens/auth/register_screen.dart';
 import 'package:volver_a_mi_mobile/screens/challenges/challenges_screen.dart';
 import 'package:volver_a_mi_mobile/screens/home/home_screen.dart';
+import 'package:volver_a_mi_mobile/screens/inspiration/inspiration_player_screen.dart';
 import 'package:volver_a_mi_mobile/screens/inspiration/inspiration_screen.dart';
 import 'package:volver_a_mi_mobile/screens/onboarding/onboarding_start_date_screen.dart';
 import 'package:volver_a_mi_mobile/screens/profile/profile_screen.dart';
@@ -656,6 +657,59 @@ void main() {
       expect(find.text('Impulso nocturno'), findsOneWidget);
       expect(find.text('Activa'), findsOneWidget);
       expect(find.text('Hoy la vi en redes y me puse triste'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'InspirationScreen navigates to InspirationPlayerScreen when item has embedUrl',
+    (WidgetTester tester) async {
+      final apiClient = buildTestApiClient();
+      final reelItem = InspirationItemModel.fromJson({
+        'id': 42,
+        'type': 'video',
+        'title': 'Reflexión sobre soltar',
+        'url': 'https://www.instagram.com/reel/CxYz12345/',
+        'embed_url': 'https://www.instagram.com/reel/CxYz12345/embed',
+        'is_vertical': true,
+        'category': 'Instagram',
+      });
+
+      expect(reelItem.hasEmbed, isTrue);
+      expect(reelItem.isVertical, isTrue);
+      expect(reelItem.externalButtonLabel, 'Abrir en Instagram');
+
+      final inspirationProvider = InspirationProvider(
+        InspirationService(apiClient),
+        initialItems: [reelItem],
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<InspirationProvider>.value(
+          value: inspirationProvider,
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const InspirationScreen(autoLoad: false),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Ver aquí'), findsOneWidget);
+
+      await tester.tap(find.text('Reflexión sobre soltar'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(InspirationPlayerScreen), findsOneWidget);
+      expect(find.text('Abrir en Instagram'), findsOneWidget);
+      expect(
+        find.text(
+          'Si esta publicación pide iniciar sesión, puedes abrirla en la app.',
+        ),
+        findsOneWidget,
+      );
+
+      final aspectRatio = tester.widget<AspectRatio>(find.byType(AspectRatio));
+      expect(aspectRatio.aspectRatio, closeTo(9 / 16, 0.001));
     },
   );
 }

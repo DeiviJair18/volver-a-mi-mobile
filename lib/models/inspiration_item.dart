@@ -6,6 +6,8 @@ class InspirationItemModel {
     this.summary,
     this.content,
     this.url,
+    this.embedUrl,
+    this.isVertical = false,
     this.thumbnailUrl,
     this.category,
     this.isFeatured = false,
@@ -21,6 +23,8 @@ class InspirationItemModel {
   final String? summary;
   final String? content;
   final String? url;
+  final String? embedUrl;
+  final bool isVertical;
   final String? thumbnailUrl;
   final String? category;
   final bool isFeatured;
@@ -32,6 +36,16 @@ class InspirationItemModel {
   bool get isStory => type == 'story';
   bool get isVideo => type == 'video';
   bool get isChannel => type == 'channel';
+  bool get hasEmbed => embedUrl != null && embedUrl!.trim().isNotEmpty;
+  bool get isInstagram => platformLabel == 'Instagram';
+
+  String get externalButtonLabel {
+    final platform = platformLabel;
+    if (platform != null && platform != 'Web') {
+      return 'Abrir en $platform';
+    }
+    return 'Abrir enlace';
+  }
 
   String get typeLabel => switch (type) {
     'story' => 'Relato',
@@ -87,6 +101,8 @@ class InspirationItemModel {
       parsedAuthor = author['name'].toString();
     }
 
+    final rawEmbedUrl = (json['embed_url'] as String?)?.trim();
+
     return InspirationItemModel(
       id: (json['id'] is int)
           ? json['id'] as int
@@ -96,6 +112,10 @@ class InspirationItemModel {
       summary: json['summary'] as String?,
       content: json['content'] as String?,
       url: json['url'] as String?,
+      embedUrl: (rawEmbedUrl != null && rawEmbedUrl.isNotEmpty)
+          ? rawEmbedUrl
+          : null,
+      isVertical: json['is_vertical'] == true,
       thumbnailUrl: json['thumbnail_url'] as String?,
       category: json['category'] as String?,
       isFeatured: json['is_featured'] == true,

@@ -13,6 +13,7 @@ import '../screens/community/post_detail_screen.dart';
 import '../screens/home/home_screen.dart';
 import '../screens/home/main_shell.dart';
 import '../screens/inspiration/inspiration_detail_screen.dart';
+import '../screens/inspiration/inspiration_player_screen.dart';
 import '../screens/inspiration/inspiration_screen.dart';
 import '../screens/onboarding/onboarding_basic_screen.dart';
 import '../screens/onboarding/onboarding_start_date_screen.dart';
@@ -114,6 +115,16 @@ GoRouter createAppRouter(AuthProvider authProvider) {
                     path: 'inspiration',
                     builder: (context, state) => const InspirationScreen(),
                     routes: [
+                      GoRoute(
+                        path: 'player',
+                        builder: (context, state) {
+                          final extra = state.extra;
+                          if (extra is InspirationItemModel) {
+                            return InspirationPlayerScreen(item: extra);
+                          }
+                          return const InspirationScreen();
+                        },
+                      ),
                       GoRoute(
                         path: ':id',
                         builder: (context, state) {

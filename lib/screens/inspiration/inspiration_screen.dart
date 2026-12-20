@@ -11,6 +11,7 @@ import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_gradient_background.dart';
 import '../../widgets/curved_gradient_header.dart';
+import 'inspiration_player_screen.dart';
 
 class InspirationScreen extends StatefulWidget {
   const InspirationScreen({super.key, this.autoLoad = true});
@@ -40,6 +41,24 @@ class _InspirationScreenState extends State<InspirationScreen> {
         }
       });
     }
+  }
+
+  Future<void> _handleItemTap(InspirationItemModel item) async {
+    if (item.hasEmbed) {
+      final router = GoRouter.maybeOf(context);
+      if (router != null) {
+        await router.push('/home/inspiration/player', extra: item);
+      } else {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => InspirationPlayerScreen(item: item),
+          ),
+        );
+      }
+      return;
+    }
+
+    await _openExternalLink(item);
   }
 
   Future<void> _openExternalLink(InspirationItemModel item) async {
@@ -305,7 +324,7 @@ class _InspirationScreenState extends State<InspirationScreen> {
         final item = items[index];
         return _MediaResourceCard(
           item: item,
-          onTap: () => _openExternalLink(item),
+          onTap: () => _handleItemTap(item),
         );
       },
     );
@@ -460,7 +479,7 @@ class _MediaResourceCard extends StatelessWidget {
                 const SizedBox(height: 12),
                 Semantics(
                   identifier: 'btn_open_inspiration_link',
-                  label: item.actionLabel,
+                  label: item.hasEmbed ? 'Ver aquí' : item.actionLabel,
                   button: true,
                   child: Row(
                     children: [
@@ -477,15 +496,17 @@ class _MediaResourceCard extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              item.actionLabel,
+                              item.hasEmbed ? 'Ver aquí' : item.actionLabel,
                               style: textTheme.labelSmall?.copyWith(
                                 color: AppColors.onPrimaryContainer,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             const SizedBox(width: 6),
-                            const Icon(
-                              Icons.open_in_new_rounded,
+                            Icon(
+                              item.hasEmbed
+                                  ? Icons.play_arrow_rounded
+                                  : Icons.open_in_new_rounded,
                               size: 14,
                               color: AppColors.onPrimaryContainer,
                             ),
