@@ -14,8 +14,16 @@ class AuthProvider extends ChangeNotifier {
     required this._onboardingService,
     AuthStatus initialStatus = AuthStatus.initializing,
     UserModel? initialUser,
+    UserContextModel? initialUserContext,
+    List<UserContextModel> initialContextHistory = const [],
+    bool initialCanUpdateContextRecommended = true,
+    int initialDaysUntilNextContextUpdate = 0,
   }) : _status = initialStatus,
-       _user = initialUser;
+       _user = initialUser,
+       _userContext = initialUserContext,
+       _contextHistory = List<UserContextModel>.from(initialContextHistory),
+       _canUpdateContextRecommended = initialCanUpdateContextRecommended,
+       _daysUntilNextContextUpdate = initialDaysUntilNextContextUpdate;
 
   final AuthService _authService;
   final OnboardingService _onboardingService;
@@ -23,6 +31,9 @@ class AuthProvider extends ChangeNotifier {
   AuthStatus _status;
   UserModel? _user;
   UserContextModel? _userContext;
+  List<UserContextModel> _contextHistory;
+  bool _canUpdateContextRecommended;
+  int _daysUntilNextContextUpdate;
   bool _isLoading = false;
   bool _isContextLoading = false;
   bool _inOnboardingFlow = false;
@@ -37,6 +48,10 @@ class AuthProvider extends ChangeNotifier {
   AuthStatus get status => _status;
   UserModel? get user => _user;
   UserContextModel? get userContext => _userContext;
+  List<UserContextModel> get contextHistory =>
+      List.unmodifiable(_contextHistory);
+  bool get canUpdateContextRecommended => _canUpdateContextRecommended;
+  int get daysUntilNextContextUpdate => _daysUntilNextContextUpdate;
   bool get isLoading => _isLoading;
   bool get isContextLoading => _isContextLoading;
   bool get isAuthenticated => _status == AuthStatus.authenticated;
@@ -261,7 +276,8 @@ class AuthProvider extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
-      _userContext = await _onboardingService.getContext();
+      final bundle = await _onboardingService.getContext();
+      _applyContextBundle(bundle);
     } on ApiException catch (e) {
       if (e.statusCode != 404) {
         _errorMessage = e.message;
@@ -272,11 +288,18 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> updateContext(Map<String, dynamic> payload) async {
+  Future<bool> updateContext({
+    required String rawStory,
+    bool force = false,
+  }) async {
     _setLoading(true);
     _errorMessage = null;
     try {
-      _userContext = await _onboardingService.updateContext(payload);
+      final bundle = await _onboardingService.updateContext(
+        rawStory: rawStory,
+        force: force,
+      );
+      _applyContextBundle(bundle);
       _setLoading(false);
       return true;
     } on ApiException catch (e) {
@@ -284,10 +307,24 @@ class AuthProvider extends ChangeNotifier {
       _setLoading(false);
       return false;
     } catch (_) {
-      _errorMessage = 'No pudimos actualizar tu ficha de contexto.';
+      _errorMessage = 'No pudimos actualizar tu contexto emocional.';
       _setLoading(false);
       return false;
     }
+  }
+
+  void _applyContextBundle(UserContextHistoryBundle bundle) {
+    _userContext = bundle.current;
+    _contextHistory = List<UserContextModel>.from(bundle.history);
+    _canUpdateContextRecommended = bundle.canUpdateRecommended;
+    _daysUntilNextContextUpdate = bundle.daysUntilNextUpdate;
+  }
+
+  void _clearContextCache() {
+    _userContext = null;
+    _contextHistory = [];
+    _canUpdateContextRecommended = true;
+    _daysUntilNextContextUpdate = 0;
   }
 
   Future<void> logout() async {
@@ -296,7 +333,7 @@ class AuthProvider extends ChangeNotifier {
       await _authService.logout();
     } finally {
       _user = null;
-      _userContext = null;
+      _clearContextCache();
       _inOnboardingFlow = false;
       _status = AuthStatus.unauthenticated;
       _errorMessage = null;
@@ -310,7 +347,7 @@ class AuthProvider extends ChangeNotifier {
     try {
       await _authService.deleteAccount();
       _user = null;
-      _userContext = null;
+      _clearContextCache();
       _inOnboardingFlow = false;
       _status = AuthStatus.unauthenticated;
       _setLoading(false);

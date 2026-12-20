@@ -10,23 +10,34 @@ import '../../widgets/app_gradient_background.dart';
 import '../../widgets/mascot_widget.dart';
 
 class AiChatScreen extends StatefulWidget {
-  const AiChatScreen({super.key});
+  const AiChatScreen({super.key, this.autoLoad = true});
+
+  final bool autoLoad;
 
   @override
   State<AiChatScreen> createState() => _AiChatScreenState();
 }
 
 class _AiChatScreenState extends State<AiChatScreen> {
+  static const _quickStarters = [
+    ('chip_chat_starter_write', 'Tengo ganas de escribirle'),
+    ('chip_chat_starter_sleep', 'No puedo dormir pensando'),
+    ('chip_chat_starter_social', 'Hoy la vi en redes'),
+    ('chip_chat_starter_focus', 'Quiero enfocarme en mí'),
+  ];
+
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      context.read<ChatProvider>().initializeChat();
-    });
+    if (widget.autoLoad) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        context.read<ChatProvider>().initializeChat();
+      });
+    }
   }
 
   @override
@@ -47,11 +58,13 @@ class _AiChatScreenState extends State<AiChatScreen> {
     });
   }
 
-  Future<void> _send() async {
-    final text = _messageController.text.trim();
+  Future<void> _send([String? presetText]) async {
+    final text = (presetText ?? _messageController.text).trim();
     if (text.isEmpty) return;
 
-    _messageController.clear();
+    if (presetText == null) {
+      _messageController.clear();
+    }
     final chat = context.read<ChatProvider>();
     _scrollToBottom();
     final ok = await chat.sendMessage(text);
@@ -251,10 +264,63 @@ class _AiChatScreenState extends State<AiChatScreen> {
                               (chat.isSending ? 1 : 0),
                           itemBuilder: (context, index) {
                             if (chat.messages.isEmpty && index == 0) {
-                              return _AiBubble(
-                                text:
-                                    'Hola, ${user?.firstName ?? 'tú'}. Estoy aquí para escucharte sin juicios. ¿Cómo ha estado tu mente hoy?',
-                                timeLabel: 'Ahora',
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _AiBubble(
+                                    text:
+                                        'Hola, ${user?.firstName ?? 'tú'}. Estoy aquí para escucharte sin juicios. ¿Cómo ha estado tu mente hoy?',
+                                    timeLabel: 'Ahora',
+                                  ),
+                                  if (!chat.isSending) ...[
+                                    const SizedBox(height: 4),
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 8),
+                                      child: Text(
+                                        'Ideas para empezar:',
+                                        style: textTheme.labelSmall?.copyWith(
+                                          color: AppColors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: _quickStarters.map((starter) {
+                                        final (id, label) = starter;
+                                        return Semantics(
+                                          identifier: id,
+                                          label: label,
+                                          button: true,
+                                          child: ActionChip(
+                                            label: Text(label),
+                                            avatar: const Icon(
+                                              Icons.auto_awesome_rounded,
+                                              size: 16,
+                                              color: AppColors.primary,
+                                            ),
+                                            backgroundColor:
+                                                AppColors.surfaceLowest,
+                                            side: const BorderSide(
+                                              color: AppColors.outlineVariant,
+                                            ),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppRadii.pill,
+                                                  ),
+                                            ),
+                                            labelStyle: textTheme.labelMedium
+                                                ?.copyWith(
+                                                  color: AppColors.onSurface,
+                                                ),
+                                            onPressed: () => _send(label),
+                                          ),
+                                        );
+                                      }).toList(),
+                                    ),
+                                  ],
+                                ],
                               );
                             }
 
@@ -483,8 +549,31 @@ class _AiBubble extends StatelessWidget {
   }
 }
 
-class _TypingBubble extends StatelessWidget {
+class _TypingBubble extends StatefulWidget {
   const _TypingBubble();
+
+  @override
+  State<_TypingBubble> createState() => _TypingBubbleState();
+}
+
+class _TypingBubbleState extends State<_TypingBubble>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _dotsController;
+
+  @override
+  void initState() {
+    super.initState();
+    _dotsController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _dotsController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -492,37 +581,79 @@ class _TypingBubble extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: Align(
         alignment: Alignment.centerLeft,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: const BoxDecoration(
-            color: AppColors.surfaceLow,
-            borderRadius: BorderRadius.only(
-              topLeft: Radius.circular(AppRadii.sm),
-              topRight: Radius.circular(AppRadii.lg),
-              bottomLeft: Radius.circular(AppRadii.lg),
-              bottomRight: Radius.circular(AppRadii.lg),
+        child: Semantics(
+          identifier: 'indicator_ai_typing',
+          label: 'Acompañante IA escribiendo respuesta',
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(10, 8, 16, 8),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceLow,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(AppRadii.sm),
+                topRight: Radius.circular(AppRadii.lg),
+                bottomLeft: Radius.circular(AppRadii.lg),
+                bottomRight: Radius.circular(AppRadii.lg),
+              ),
+              border: Border.all(color: AppColors.outlineVariant),
+              boxShadow: const [
+                BoxShadow(
+                  color: AppColors.softShadow,
+                  blurRadius: 10,
+                  offset: Offset(0, 3),
+                ),
+              ],
             ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AppColors.primary,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: const BoxDecoration(
+                    color: AppColors.surfaceLowest,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: const MascotWidget(
+                    variant: MascotVariant.chatAvatar,
+                    size: 30,
+                    animate: true,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Text(
-                'Escribiendo...',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppColors.onSurfaceVariant,
-                  fontStyle: FontStyle.italic,
+                const SizedBox(width: 10),
+                Text(
+                  'Escribiendo',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: AppColors.onTertiaryContainer,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: 4),
+                AnimatedBuilder(
+                  animation: _dotsController,
+                  builder: (context, _) {
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: List.generate(3, (i) {
+                        final phase = (_dotsController.value * 3 - i) % 3;
+                        final active = phase >= 0 && phase < 1;
+                        return Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 2),
+                          width: 5,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: active
+                                ? AppColors.primary
+                                : AppColors.tertiary.withValues(alpha: 0.45),
+                            shape: BoxShape.circle,
+                          ),
+                        );
+                      }),
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),

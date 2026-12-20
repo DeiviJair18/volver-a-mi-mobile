@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
+import '../../models/user_context.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/community_provider.dart';
@@ -17,20 +18,16 @@ import '../../widgets/app_card.dart';
 import '../../widgets/app_gradient_background.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.autoLoad = true});
+
+  final bool autoLoad;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  final _situationController = TextEditingController();
-  final _difficultyController = TextEditingController();
-  final _thoughtsController = TextEditingController();
-  final _triggersController = TextEditingController();
-  final _needController = TextEditingController();
-  final _goalController = TextEditingController();
-  final _summaryController = TextEditingController();
+  final _contextController = TextEditingController();
   bool _hydrated = false;
   ReminderSettings _reminderSettings = const ReminderSettings();
   bool _updatingReminder = false;
@@ -53,18 +50,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      final auth = context.read<AuthProvider>();
-      await auth.loadContext();
-      if (mounted) {
-        _syncControllers();
-      }
-      final savedReminder = await NotificationService.instance.loadSettings();
-      if (mounted) {
-        setState(() => _reminderSettings = savedReminder);
-      }
-    });
+    if (widget.autoLoad) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        final auth = context.read<AuthProvider>();
+        await auth.loadContext();
+        if (mounted) {
+          _syncControllers();
+        }
+        final savedReminder = await NotificationService.instance.loadSettings();
+        if (mounted) {
+          setState(() => _reminderSettings = savedReminder);
+        }
+      });
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _syncControllers();
+        }
+      });
+    }
   }
 
   Future<void> _toggleDailyReminder(bool enabled) async {
@@ -153,25 +158,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _syncControllers() {
     final ctx = context.read<AuthProvider>().userContext;
     if (ctx == null) return;
-    _situationController.text = ctx.situation ?? '';
-    _difficultyController.text = ctx.mainDifficulty ?? '';
-    _thoughtsController.text = ctx.recurringThoughts ?? '';
-    _triggersController.text = ctx.triggers ?? '';
-    _needController.text = ctx.emotionalNeed ?? '';
-    _goalController.text = ctx.goal ?? '';
-    _summaryController.text = ctx.aiSummary ?? '';
+    _contextController.text = ctx.rawStory ?? '';
     _hydrated = true;
   }
 
   @override
   void dispose() {
-    _situationController.dispose();
-    _difficultyController.dispose();
-    _thoughtsController.dispose();
-    _triggersController.dispose();
-    _needController.dispose();
-    _goalController.dispose();
-    _summaryController.dispose();
+    _contextController.dispose();
     super.dispose();
   }
 
@@ -182,28 +175,68 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _saveContext() async {
     FocusScope.of(context).unfocus();
+    final rawStory = _contextController.text.trim();
+    if (rawStory.length < 15) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Cuéntanos un poco más (al menos 15 caracteres) para registrar tu nueva etapa.',
+            ),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      return;
+    }
+
     final auth = context.read<AuthProvider>();
-    final ok = await auth.updateContext({
-      'situation': _situationController.text.trim(),
-      'main_difficulty': _difficultyController.text.trim(),
-      'recurring_thoughts': _thoughtsController.text.trim(),
-      'triggers': _triggersController.text.trim(),
-      'emotional_need': _needController.text.trim(),
-      'goal': _goalController.text.trim(),
-      'ai_summary': _summaryController.text.trim(),
-    });
+    var force = false;
+
+    if (!auth.canUpdateContextRecommended &&
+        auth.daysUntilNextContextUpdate > 0) {
+      final days = auth.daysUntilNextContextUpdate;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('¿Registrar nueva etapa hoy?'),
+          content: Text(
+            'Recomendamos actualizar cada 30 días (te faltan $days ${days == 1 ? 'día' : 'días'}) para notar mejor tu evolución. Si hoy sentiste un cambio importante, puedes guardarlo ahora: tu etapa anterior se archivará en tu historial sin perderse.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Esperar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Sí, actualizar hoy'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      force = true;
+    }
+
+    final ok = await auth.updateContext(rawStory: rawStory, force: force);
 
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          ok
-              ? 'Tu ficha de contexto se actualizó.'
-              : (auth.errorMessage ?? 'No pudimos guardar los cambios.'),
+    if (ok) {
+      _syncControllers();
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'Tu nueva etapa se guardó y la anterior quedó en tu historial.'
+                : (auth.errorMessage ?? 'No pudimos guardar tu nueva etapa.'),
+          ),
+          backgroundColor: ok ? AppColors.onSurface : AppColors.error,
         ),
-        backgroundColor: ok ? AppColors.onSurface : AppColors.error,
-      ),
-    );
+      );
   }
 
   Future<void> _logout() async {
@@ -675,9 +708,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
                       const SizedBox(height: AppSpacing.lg),
 
-                      // Editable Emotional Context Card with soft peach & lavender accents
+                      // Simplified Emotional Context Card ("Mi contexto actual") + History Accordion
                       AppCard(
                         padding: const EdgeInsets.all(AppSpacing.xl),
+                        semanticsId: 'card_emotional_context',
+                        semanticsLabel: 'Mi contexto actual',
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -705,11 +740,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Mi ficha de contexto emocional',
+                                        'Mi contexto actual',
                                         style: textTheme.titleMedium,
                                       ),
                                       Text(
-                                        'Privada y cifrada para guiar tu IA',
+                                        'Privado y cifrado · guía tu acompañante IA',
                                         style: textTheme.labelSmall?.copyWith(
                                           color: AppColors.onSurfaceVariant,
                                         ),
@@ -717,30 +752,94 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     ],
                                   ),
                                 ),
+                                if (auth.userContext != null)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primaryContainer,
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadii.pill,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Etapa v${auth.userContext!.versionNumber}',
+                                      style: textTheme.labelSmall?.copyWith(
+                                        color: AppColors.onPrimaryContainer,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
                               ],
                             ),
                             const SizedBox(height: AppSpacing.md),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.primaryContainer.withValues(
-                                  alpha: 0.55,
+                            if (!auth.canUpdateContextRecommended &&
+                                auth.daysUntilNextContextUpdate > 0)
+                              Semantics(
+                                identifier: 'banner_context_recommendation',
+                                label:
+                                    'Recomendamos actualizar cada 30 días — te faltan ${auth.daysUntilNextContextUpdate} días',
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primaryContainer
+                                        .withValues(alpha: 0.6),
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.regular,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Padding(
+                                        padding: EdgeInsets.only(top: 1),
+                                        child: Icon(
+                                          Icons.event_repeat_rounded,
+                                          size: 18,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Recomendamos actualizar cada 30 días — te faltan ${auth.daysUntilNextContextUpdate} ${auth.daysUntilNextContextUpdate == 1 ? 'día' : 'días'}. Si sentiste un cambio importante, igual puedes registrar una nueva etapa hoy.',
+                                          style: textTheme.bodyMedium?.copyWith(
+                                            fontSize: 13,
+                                            color:
+                                                AppColors.onTertiaryContainer,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                borderRadius: BorderRadius.circular(
-                                  AppRadii.regular,
+                              )
+                            else
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.softMint,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.regular,
+                                  ),
+                                ),
+                                child: Text(
+                                  'Ya puedes registrar cómo te encuentras en esta nueva etapa. Tu etapa anterior quedará guardada en el historial.',
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    fontSize: 13,
+                                    color: AppColors.onAccentLime,
+                                  ),
                                 ),
                               ),
-                              child: Text(
-                                'Puedes ajustar cualquier campo cuando cambien tus metas o detonantes.',
-                                style: textTheme.bodyMedium?.copyWith(
-                                  fontSize: 13,
-                                  color: AppColors.onTertiaryContainer,
-                                ),
-                              ),
-                            ),
                             const SizedBox(height: AppSpacing.lg),
                             if (auth.isContextLoading)
                               const Center(
@@ -753,52 +852,81 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               )
                             else if (auth.userContext == null)
                               Text(
-                                'Aún no tienes una ficha de contexto registrada.',
+                                'Aún no tienes un contexto emocional registrado.',
                                 style: textTheme.bodyMedium?.copyWith(
                                   color: AppColors.onSurfaceVariant,
                                 ),
                               )
                             else ...[
-                              _ContextField(
-                                label: 'Situación actual',
-                                controller: _situationController,
-                                semanticsId: 'input_context_situation',
+                              Semantics(
+                                identifier: 'input_context_general',
+                                label: 'Mi contexto actual',
+                                textField: true,
+                                child: TextField(
+                                  controller: _contextController,
+                                  minLines: 5,
+                                  maxLines: 8,
+                                  decoration: const InputDecoration(
+                                    hintText:
+                                        'Cuéntanos cómo te sientes en esta etapa, qué ha cambiado desde antes y qué necesitas cuidar hoy...',
+                                    alignLabelWithHint: true,
+                                  ),
+                                ),
                               ),
-                              _ContextField(
-                                label: 'Dificultad principal',
-                                controller: _difficultyController,
-                                semanticsId: 'input_context_difficulty',
-                              ),
-                              _ContextField(
-                                label: 'Pensamientos recurrentes',
-                                controller: _thoughtsController,
-                                semanticsId: 'input_context_thoughts',
-                              ),
-                              _ContextField(
-                                label: 'Detonantes (triggers)',
-                                controller: _triggersController,
-                                semanticsId: 'input_context_triggers',
-                              ),
-                              _ContextField(
-                                label: 'Necesidad emocional',
-                                controller: _needController,
-                                semanticsId: 'input_context_need',
-                              ),
-                              _ContextField(
-                                label: 'Mi objetivo',
-                                controller: _goalController,
-                                semanticsId: 'input_context_goal',
-                              ),
-                              _ContextField(
-                                label: 'Resumen de acompañamiento',
-                                controller: _summaryController,
-                                semanticsId: 'input_context_summary',
-                                maxLines: 3,
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
+                              if (auth.userContext?.aiSummary != null &&
+                                  auth.userContext!.aiSummary!
+                                      .trim()
+                                      .isNotEmpty) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceLow,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.regular,
+                                    ),
+                                    border: Border.all(
+                                      color: AppColors.outlineVariant,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.auto_awesome_rounded,
+                                            size: 15,
+                                            color: AppColors.primary,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            'Resumen interno para tu IA',
+                                            style: textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color: AppColors.primary,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        auth.userContext!.aiSummary!.trim(),
+                                        style: textTheme.bodyMedium?.copyWith(
+                                          fontSize: 13,
+                                          color: AppColors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: AppSpacing.lg),
                               AppButton(
-                                label: 'Guardar cambios',
-                                semanticsId: 'btn_save_context',
+                                label: 'Actualizar mi etapa',
+                                semanticsId: 'btn_update_context_stage',
                                 isLoading: auth.isLoading,
                                 onPressed: _saveContext,
                               ),
@@ -806,6 +934,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ],
                         ),
                       ),
+
+                      if (auth.contextHistory.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.lg),
+                        _ContextHistoryAccordion(
+                          history: auth.contextHistory,
+                          formatDate: _formatDate,
+                        ),
+                      ],
 
                       const SizedBox(height: AppSpacing.xl),
 
@@ -866,39 +1002,132 @@ class _HeaderInfoPill extends StatelessWidget {
   }
 }
 
-class _ContextField extends StatelessWidget {
-  const _ContextField({
-    required this.label,
-    required this.controller,
-    required this.semanticsId,
-    this.maxLines = 2,
+class _ContextHistoryAccordion extends StatelessWidget {
+  const _ContextHistoryAccordion({
+    required this.history,
+    required this.formatDate,
   });
 
-  final String label;
-  final TextEditingController controller;
-  final String semanticsId;
-  final int maxLines;
+  final List<UserContextModel> history;
+  final String Function(DateTime?) formatDate;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.labelMedium),
-          const SizedBox(height: 6),
-          Semantics(
-            identifier: semanticsId,
-            label: label,
-            textField: true,
-            child: TextField(
-              controller: controller,
-              minLines: 1,
-              maxLines: maxLines,
+    final textTheme = Theme.of(context).textTheme;
+
+    return Semantics(
+      identifier: 'accordion_context_history',
+      label: 'Etapas anteriores de tu proceso',
+      child: AppCard(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 4,
             ),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            leading: Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: AppColors.primaryContainer,
+                borderRadius: BorderRadius.circular(AppRadii.sm),
+              ),
+              child: const Icon(
+                Icons.history_rounded,
+                color: AppColors.primary,
+                size: 20,
+              ),
+            ),
+            title: Text('Etapas anteriores', style: textTheme.titleMedium),
+            subtitle: Text(
+              '${history.length} ${history.length == 1 ? 'etapa guardada' : 'etapas guardadas'} (solo lectura)',
+              style: textTheme.labelSmall?.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
+            ),
+            children: history.map((item) {
+              final dateLabel = formatDate(item.createdAt ?? item.archivedAt);
+              return Semantics(
+                identifier: 'history_context_v${item.versionNumber}',
+                label: 'Etapa versión ${item.versionNumber} del $dateLabel',
+                child: Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(top: AppSpacing.sm),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceLow,
+                    borderRadius: BorderRadius.circular(AppRadii.regular),
+                    border: Border.all(color: AppColors.outlineVariant),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceLowest,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
+                              ),
+                              border: Border.all(
+                                color: AppColors.outlineVariant,
+                              ),
+                            ),
+                            child: Text(
+                              'Etapa v${item.versionNumber}',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            dateLabel,
+                            style: textTheme.labelSmall?.copyWith(
+                              color: AppColors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (item.aiSummary != null &&
+                          item.aiSummary!.trim().isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          item.aiSummary!.trim(),
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: AppColors.onSurface,
+                            fontWeight: FontWeight.w600,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                      if (item.rawStory != null &&
+                          item.rawStory!.trim().isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          item.rawStory!.trim(),
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                            height: 1.45,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
           ),
-        ],
+        ),
       ),
     );
   }

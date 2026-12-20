@@ -11,19 +11,24 @@ import 'package:volver_a_mi_mobile/models/inspiration_item.dart';
 import 'package:volver_a_mi_mobile/models/lesson.dart';
 import 'package:volver_a_mi_mobile/models/story_chapter.dart';
 import 'package:volver_a_mi_mobile/models/user.dart';
+import 'package:volver_a_mi_mobile/models/user_context.dart';
 import 'package:volver_a_mi_mobile/providers/auth_provider.dart';
 import 'package:volver_a_mi_mobile/providers/challenges_provider.dart';
+import 'package:volver_a_mi_mobile/providers/chat_provider.dart';
 import 'package:volver_a_mi_mobile/providers/home_provider.dart';
 import 'package:volver_a_mi_mobile/providers/inspiration_provider.dart';
 import 'package:volver_a_mi_mobile/providers/story_provider.dart';
+import 'package:volver_a_mi_mobile/screens/ai_chat/ai_chat_screen.dart';
 import 'package:volver_a_mi_mobile/screens/auth/login_screen.dart';
 import 'package:volver_a_mi_mobile/screens/auth/register_screen.dart';
 import 'package:volver_a_mi_mobile/screens/challenges/challenges_screen.dart';
 import 'package:volver_a_mi_mobile/screens/home/home_screen.dart';
 import 'package:volver_a_mi_mobile/screens/inspiration/inspiration_screen.dart';
 import 'package:volver_a_mi_mobile/screens/onboarding/onboarding_start_date_screen.dart';
+import 'package:volver_a_mi_mobile/screens/profile/profile_screen.dart';
 import 'package:volver_a_mi_mobile/screens/story/story_book_screen.dart';
 import 'package:volver_a_mi_mobile/services/auth_service.dart';
+import 'package:volver_a_mi_mobile/services/chat_service.dart';
 import 'package:volver_a_mi_mobile/services/daily_progress_service.dart';
 import 'package:volver_a_mi_mobile/services/inspiration_service.dart';
 import 'package:volver_a_mi_mobile/services/onboarding_service.dart';
@@ -442,5 +447,109 @@ void main() {
 
     expect(find.text('Mi Día 1'), findsOneWidget);
     expect(find.text('Empezar mi proceso'), findsOneWidget);
+  });
+
+  testWidgets(
+    'ProfileScreen renders simplified single context box, 30-day notice and Etapas anteriores accordion',
+    (WidgetTester tester) async {
+      final apiClient = buildTestApiClient();
+      final authProvider = AuthProvider(
+        authService: AuthService(apiClient),
+        onboardingService: OnboardingService(apiClient),
+        initialStatus: AuthStatus.authenticated,
+        initialUser: UserModel(
+          id: 4,
+          name: 'Valeria QA',
+          email: 'qa@volverami.local',
+          journeyStartDate: DateTime(2026, 12, 1),
+          daysSinceStart: 19,
+          daysUntilStart: 0,
+          hasOnboarding: true,
+        ),
+        initialUserContext: UserContextModel(
+          id: 2,
+          versionNumber: 2,
+          isCurrent: true,
+          rawStory:
+              'Ya duermo mejor y estoy enfocada en mis proyectos personales.',
+          aiSummary: 'Etapa de mayor tranquilidad y enfoque propio.',
+          createdAt: DateTime(2026, 12, 15),
+        ),
+        initialContextHistory: [
+          UserContextModel(
+            id: 1,
+            versionNumber: 1,
+            isCurrent: false,
+            rawStory: 'Al inicio me costaba mucho no revisar sus redes.',
+            aiSummary: 'Primera etapa con nostalgia intensa.',
+            createdAt: DateTime(2026, 11, 15),
+          ),
+        ],
+        initialCanUpdateContextRecommended: false,
+        initialDaysUntilNextContextUpdate: 25,
+      );
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<AuthProvider>.value(
+          value: authProvider,
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const ProfileScreen(autoLoad: false),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Mi contexto actual'), findsOneWidget);
+      expect(find.text('Etapa v2'), findsOneWidget);
+      expect(find.textContaining('te faltan 25 días'), findsOneWidget);
+      expect(find.text('Actualizar mi etapa'), findsOneWidget);
+      expect(find.text('Etapas anteriores'), findsOneWidget);
+
+      final accordion = find.text('Etapas anteriores');
+      await tester.ensureVisible(accordion);
+      await tester.tap(accordion);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Etapa v1'), findsOneWidget);
+      expect(find.text('Primera etapa con nostalgia intensa.'), findsOneWidget);
+    },
+  );
+
+  testWidgets('AiChatScreen displays quick starter chips when chat is empty', (
+    WidgetTester tester,
+  ) async {
+    final apiClient = buildTestApiClient();
+    final authProvider = AuthProvider(
+      authService: AuthService(apiClient),
+      onboardingService: OnboardingService(apiClient),
+      initialStatus: AuthStatus.authenticated,
+      initialUser: const UserModel(
+        id: 1,
+        name: 'Valeria QA',
+        email: 'qa@volverami.local',
+        hasOnboarding: true,
+      ),
+    );
+    final chatProvider = ChatProvider(ChatService(apiClient));
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+          ChangeNotifierProvider<ChatProvider>.value(value: chatProvider),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const AiChatScreen(autoLoad: false),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Tengo ganas de escribirle'), findsOneWidget);
+    expect(find.text('No puedo dormir pensando'), findsOneWidget);
+    expect(find.text('Hoy la vi en redes'), findsOneWidget);
+    expect(find.text('Quiero enfocarme en mí'), findsOneWidget);
   });
 }
