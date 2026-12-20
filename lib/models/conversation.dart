@@ -15,6 +15,32 @@ class ConversationModel {
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
+  String get displayTitle {
+    final trimmedTitle = title.trim();
+    if (trimmedTitle.isNotEmpty && trimmedTitle != 'Nueva conversación') {
+      return trimmedTitle;
+    }
+    final latest = latestMessage?.content.trim() ?? '';
+    if (latest.isNotEmpty) {
+      return latest.length <= 48 ? latest : '${latest.substring(0, 45)}...';
+    }
+    return 'Nueva conversación';
+  }
+
+  ConversationModel copyWith({
+    String? title,
+    MessageModel? latestMessage,
+    DateTime? updatedAt,
+  }) {
+    return ConversationModel(
+      id: id,
+      title: title ?? this.title,
+      latestMessage: latestMessage ?? this.latestMessage,
+      createdAt: createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
   factory ConversationModel.fromJson(Map<String, dynamic> json) {
     return ConversationModel(
       id: (json['id'] is int)

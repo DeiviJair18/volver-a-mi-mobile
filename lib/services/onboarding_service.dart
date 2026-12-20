@@ -55,14 +55,24 @@ class OnboardingService {
     );
   }
 
-  Future<UserContextModel> getContext() async {
+  Future<UserContextHistoryBundle> getContext() async {
     final response = await _apiClient.get('/context');
-    return UserContextModel.fromJson(response.data as Map<String, dynamic>);
+    return UserContextHistoryBundle.fromJson(
+      response.data as Map<String, dynamic>,
+    );
   }
 
-  Future<UserContextModel> updateContext(Map<String, dynamic> payload) async {
-    final response = await _apiClient.put('/context', data: payload);
-    return UserContextModel.fromJson(response.data as Map<String, dynamic>);
+  Future<UserContextHistoryBundle> updateContext({
+    required String rawStory,
+    bool force = false,
+  }) async {
+    final response = await _apiClient.put(
+      '/context',
+      data: {'raw_story': rawStory.trim(), 'force': force},
+    );
+    return UserContextHistoryBundle.fromJson(
+      response.data as Map<String, dynamic>,
+    );
   }
 
   Future<JourneyStartResult> updateJourneyStartDate(DateTime date) async {

@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/app_gradient_background.dart';
 
 class OnboardingStartDateScreen extends StatefulWidget {
   const OnboardingStartDateScreen({super.key, this.isEditingFromProfile = false});
@@ -155,9 +156,10 @@ class _OnboardingStartDateScreenState extends State<OnboardingStartDateScreen> {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.darkStatusBar,
-      child: Scaffold(
-        backgroundColor: AppColors.surface,
-        body: SafeArea(
+      child: AppGradientBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.pageMargin),
             child: Column(
@@ -463,6 +465,7 @@ class _OnboardingStartDateScreenState extends State<OnboardingStartDateScreen> {
               ],
             ),
           ),
+        ),
         ),
       ),
     );

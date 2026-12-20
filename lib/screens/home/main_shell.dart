@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme.dart';
+import '../../widgets/app_gradient_background.dart';
 
 class MainShell extends StatelessWidget {
   const MainShell({super.key, required this.navigationShell});
@@ -31,14 +32,25 @@ class MainShell extends StatelessWidget {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle,
-      child: Scaffold(
-        backgroundColor: AppColors.surface,
-        body: navigationShell,
-        bottomNavigationBar: Container(
-          decoration: const BoxDecoration(
-            color: AppColors.surfaceLowest,
-            border: Border(top: BorderSide(color: AppColors.outlineVariant)),
-          ),
+      child: AppGradientBackground(
+        showAmbientGlows: false,
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: navigationShell,
+          bottomNavigationBar: Container(
+            decoration: BoxDecoration(
+              color: AppColors.surfaceLowest.withValues(alpha: 0.94),
+              border: const Border(
+                top: BorderSide(color: AppColors.outlineVariant),
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: AppColors.softShadow,
+                  blurRadius: 12,
+                  offset: Offset(0, -3),
+                ),
+              ],
+            ),
           child: SafeArea(
             top: false,
             child: Padding(
@@ -81,6 +93,7 @@ class MainShell extends StatelessWidget {
               ),
             ),
           ),
+        ),
         ),
       ),
     );

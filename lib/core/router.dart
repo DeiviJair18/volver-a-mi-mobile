@@ -1,20 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
+import '../models/inspiration_item.dart';
 import '../models/post.dart';
 import '../providers/auth_provider.dart';
 import '../screens/ai_chat/ai_chat_screen.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/register_screen.dart';
+import '../screens/challenges/challenges_screen.dart';
 import '../screens/community/community_screen.dart';
 import '../screens/community/post_detail_screen.dart';
 import '../screens/home/home_screen.dart';
 import '../screens/home/main_shell.dart';
+import '../screens/inspiration/inspiration_detail_screen.dart';
+import '../screens/inspiration/inspiration_screen.dart';
 import '../screens/onboarding/onboarding_basic_screen.dart';
 import '../screens/onboarding/onboarding_start_date_screen.dart';
 import '../screens/onboarding/onboarding_story_screen.dart';
 import '../screens/onboarding/onboarding_transition_screen.dart';
 import '../screens/profile/profile_screen.dart';
+import '../screens/story/story_book_screen.dart';
+import '../widgets/app_gradient_background.dart';
 import '../widgets/mascot_widget.dart';
 import 'theme.dart';
 
@@ -95,6 +101,37 @@ GoRouter createAppRouter(AuthProvider authProvider) {
               GoRoute(
                 path: '/home',
                 builder: (context, state) => const HomeScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'challenges',
+                    builder: (context, state) => const ChallengesScreen(),
+                  ),
+                  GoRoute(
+                    path: 'story',
+                    builder: (context, state) => const StoryBookScreen(),
+                  ),
+                  GoRoute(
+                    path: 'inspiration',
+                    builder: (context, state) => const InspirationScreen(),
+                    routes: [
+                      GoRoute(
+                        path: ':id',
+                        builder: (context, state) {
+                          final id =
+                              int.tryParse(state.pathParameters['id'] ?? '') ??
+                              0;
+                          final extra = state.extra;
+                          return InspirationDetailScreen(
+                            itemId: id,
+                            initialItem: extra is InspirationItemModel
+                                ? extra
+                                : null,
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ],
           ),
@@ -156,16 +193,10 @@ class _SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [AppColors.primaryContainer, AppColors.surface],
-          ),
-        ),
-        child: Center(
+    return AppGradientBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

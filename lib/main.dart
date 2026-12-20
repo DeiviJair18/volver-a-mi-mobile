@@ -7,18 +7,25 @@ import 'core/api_client.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'providers/auth_provider.dart';
+import 'providers/challenges_provider.dart';
 import 'providers/chat_provider.dart';
 import 'providers/community_provider.dart';
 import 'providers/home_provider.dart';
+import 'providers/inspiration_provider.dart';
+import 'providers/story_provider.dart';
 import 'services/auth_service.dart';
 import 'services/chat_service.dart';
 import 'services/community_service.dart';
 import 'services/daily_progress_service.dart';
+import 'services/inspiration_service.dart';
+import 'services/notification_service.dart';
 import 'services/onboarding_service.dart';
+import 'services/story_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('es');
+  await NotificationService.instance.initialize();
 
   final tokenStorage = SecureTokenStorage();
   final apiClient = ApiClient(tokenStorage: tokenStorage);
@@ -28,6 +35,8 @@ Future<void> main() async {
   final dailyProgressService = DailyProgressService(apiClient);
   final chatService = ChatService(apiClient);
   final communityService = CommunityService(apiClient);
+  final inspirationService = InspirationService(apiClient);
+  final storyService = StoryService(apiClient);
 
   final authProvider = AuthProvider(
     authService: authService,
@@ -44,6 +53,8 @@ Future<void> main() async {
       dailyProgressService: dailyProgressService,
       chatService: chatService,
       communityService: communityService,
+      inspirationService: inspirationService,
+      storyService: storyService,
     ),
   );
 }
@@ -55,12 +66,16 @@ class VolverAMiApp extends StatefulWidget {
     required this.dailyProgressService,
     required this.chatService,
     required this.communityService,
+    required this.inspirationService,
+    required this.storyService,
   });
 
   final AuthProvider authProvider;
   final DailyProgressService dailyProgressService;
   final ChatService chatService;
   final CommunityService communityService;
+  final InspirationService inspirationService;
+  final StoryService storyService;
 
   @override
   State<VolverAMiApp> createState() => _VolverAMiAppState();
@@ -89,11 +104,20 @@ class _VolverAMiAppState extends State<VolverAMiApp> {
         ChangeNotifierProvider<HomeProvider>(
           create: (_) => HomeProvider(widget.dailyProgressService),
         ),
+        ChangeNotifierProvider<ChallengesProvider>(
+          create: (_) => ChallengesProvider()..load(),
+        ),
         ChangeNotifierProvider<ChatProvider>(
           create: (_) => ChatProvider(widget.chatService),
         ),
         ChangeNotifierProvider<CommunityProvider>(
           create: (_) => CommunityProvider(widget.communityService),
+        ),
+        ChangeNotifierProvider<InspirationProvider>(
+          create: (_) => InspirationProvider(widget.inspirationService),
+        ),
+        ChangeNotifierProvider<StoryProvider>(
+          create: (_) => StoryProvider(widget.storyService),
         ),
       ],
       child: MaterialApp.router(

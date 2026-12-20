@@ -8,10 +8,13 @@ import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/daily_checkin.dart';
+import '../../models/lesson.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/challenges_provider.dart';
 import '../../providers/home_provider.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/app_gradient_background.dart';
 import '../../widgets/mascot_widget.dart';
 import '../../widgets/mood_pill.dart';
 
@@ -24,7 +27,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static const _shortMonthsEs = [
     'ene',
     'feb',
@@ -50,30 +53,56 @@ class _HomeScreenState extends State<HomeScreen> {
     ('d', 'D'),
   ];
 
-  static const _miniChallenges = [
-    'Toma un vaso de agua y suelta los hombros por 30 segundos.',
-    'Escribe una cosa pequeña que hoy sí está bajo tu control.',
-    'Sal a caminar 10 minutos sin revisar mensajes ni redes.',
-    'Regálate 5 minutos de música tranquila antes de dormir.',
-    'Respira profundo tres veces cuando sientas ganas de mirar atrás.',
-    'Envía un mensaje cariñoso a alguien que suma paz a tu vida.',
-    'Haz una pausa breve y reconoce un avance de esta semana.',
-  ];
-
-  bool _miniChallengeDone = false;
+  Timer? _updatesTimer;
 
   @override
   void initState() {
     super.initState();
     if (widget.autoLoad) {
+      WidgetsBinding.instance.addObserver(this);
+      _startUpdatesTimer();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         final home = context.read<HomeProvider>();
         if (home.dailyMessage == null && !home.isLoading) {
           home.loadDashboard();
+        } else {
+          home.syncAdminUpdates();
         }
+        context.read<ChallengesProvider>().load();
       });
     }
+  }
+
+  void _startUpdatesTimer() {
+    _updatesTimer?.cancel();
+    _updatesTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+      if (!mounted) return;
+      context.read<HomeProvider>().syncAdminUpdates();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!widget.autoLoad) return;
+    if (state == AppLifecycleState.resumed) {
+      if (mounted) {
+        context.read<HomeProvider>().syncAdminUpdates();
+      }
+      _startUpdatesTimer();
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      _updatesTimer?.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _updatesTimer?.cancel();
+    if (widget.autoLoad) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
+    super.dispose();
   }
 
   String _greetingForTime() {
@@ -86,11 +115,6 @@ class _HomeScreenState extends State<HomeScreen> {
   String _formatStartDate(DateTime? date) {
     if (date == null) return 'Hoy';
     return '${date.day} ${_shortMonthsEs[date.month - 1]}';
-  }
-
-  String get _todayMiniChallenge {
-    final index = DateTime.now().day % _miniChallenges.length;
-    return _miniChallenges[index];
   }
 
   Set<int> _checkedWeekdaysThisWeek(List<DailyCheckinModel> checkins) {
@@ -119,130 +143,22 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openMoodSheet() {
-    final home = context.read<HomeProvider>();
-    String selectedMood = home.currentMood;
-    final noteController = TextEditingController(
-      text: home.latestCheckin?.note ?? '',
-    );
-
-    showModalBottomSheet<void>(
+    context.read<HomeProvider>().clearCheckinError();
+    showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            final isSaving = context.watch<HomeProvider>().isSavingCheckin;
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.pageMargin,
-                AppSpacing.xl,
-                AppSpacing.pageMargin,
-                MediaQuery.of(context).viewInsets.bottom +
-                    AppSpacing.pageMargin,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.outlineVariant,
-                        borderRadius: BorderRadius.circular(AppRadii.pill),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  Text(
-                    '¿Cómo te sientes hoy?',
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'Registrar tu estado emocional te ayuda a observar tu progreso con compasión.',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: AppConstants.moodOptions.map((option) {
-                      final selected = selectedMood == option.value;
-                      return Semantics(
-                        identifier: 'chip_mood_${option.value}',
-                        label: option.label,
-                        selected: selected,
-                        button: true,
-                        child: ChoiceChip(
-                          label: Text('${option.emoji} ${option.label}'),
-                          selected: selected,
-                          selectedColor: AppColors.primary,
-                          backgroundColor: AppColors.surface,
-                          labelStyle: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(
-                                color: selected
-                                    ? AppColors.onPrimary
-                                    : AppColors.onSurface,
-                              ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppRadii.pill),
-                            side: BorderSide(
-                              color: selected
-                                  ? AppColors.primary
-                                  : AppColors.outlineVariant,
-                            ),
-                          ),
-                          onSelected: (_) =>
-                              setModalState(() => selectedMood = option.value),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  Semantics(
-                    identifier: 'input_checkin_note',
-                    label: 'Nota emocional opcional',
-                    textField: true,
-                    child: TextField(
-                      controller: noteController,
-                      maxLines: 2,
-                      decoration: const InputDecoration(
-                        hintText: 'Añade una nota breve si lo deseas...',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                  AppButton(
-                    label: 'Guardar estado de ánimo',
-                    semanticsId: 'btn_save_checkin',
-                    isLoading: isSaving,
-                    onPressed: () async {
-                      final ok = await context.read<HomeProvider>().saveCheckin(
-                        mood: selectedMood,
-                        note: noteController.text,
-                      );
-                      if (!sheetContext.mounted) return;
-                      Navigator.of(sheetContext).pop();
-                      if (ok && mounted) {
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Estado de ánimo guardado para hoy.'),
-                          ),
-                        );
-                      }
-                    },
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    ).whenComplete(noteController.dispose);
+      builder: (_) => const _CheckinBottomSheet(),
+    ).then((saved) {
+      if (saved == true && mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('Estado de ánimo guardado para hoy.'),
+            ),
+          );
+      }
+    });
   }
 
   void _openBreathingModal() {
@@ -254,10 +170,25 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  void _openLessonSheet(LessonModel lesson) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _LessonDetailSheet(
+        lesson: lesson,
+        formattedDate: lesson.publishDate != null
+            ? _formatStartDate(lesson.publishDate)
+            : null,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final home = context.watch<HomeProvider>();
+    final challenges = context.watch<ChallengesProvider>();
     final user = auth.user;
     final textTheme = Theme.of(context).textTheme;
 
@@ -265,15 +196,19 @@ class _HomeScreenState extends State<HomeScreen> {
     final isUpcoming = daysUntilStart > 0;
     final dayNumber = (user?.daysSinceStart ?? home.dailyMessage?.dayNumber ?? 1)
         .clamp(1, 9999);
+    final challengeDay = isUpcoming ? 1 : dayNumber.clamp(1, 15);
+    final todayChallenge = challenges.challengeForDay(challengeDay);
+    final miniChallengeDone = challenges.isCompleted(challengeDay);
     final progressRatio = isUpcoming ? 0.08 : (dayNumber / 30).clamp(0.05, 1.0);
     final checkedWeekdays = _checkedWeekdaysThisWeek(home.checkins);
     final todayWeekday = DateTime.now().weekday;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.darkStatusBar,
-      child: Scaffold(
-        backgroundColor: AppColors.surface,
-        body: SafeArea(
+      child: AppGradientBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(
           child: RefreshIndicator(
             color: AppColors.primary,
             onRefresh: _refresh,
@@ -620,9 +555,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                 ),
                                 child: Text(
-                                  'Para ti',
+                                  (home.dailyMessage?.isFromAdmin ?? false)
+                                      ? 'Del creador'
+                                      : 'Para ti',
                                   style: textTheme.labelSmall?.copyWith(
                                     color: AppColors.onSecondary,
+                                    fontWeight: FontWeight.w700,
                                   ),
                                 ),
                               ),
@@ -637,7 +575,18 @@ class _HomeScreenState extends State<HomeScreen> {
                                 backgroundColor: Colors.white38,
                               ),
                             )
-                          else
+                          else ...[
+                            if (home.dailyMessage?.title != null &&
+                                home.dailyMessage!.title!.trim().isNotEmpty) ...[
+                              Text(
+                                home.dailyMessage!.title!.trim(),
+                                style: textTheme.titleMedium?.copyWith(
+                                  color: AppColors.onSecondary,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                            ],
                             Text(
                               '“${home.dailyMessage?.message ?? 'Hoy no tienes que tener todo resuelto; darte permiso de respirar ya es avanzar.'}”',
                               style: textTheme.titleMedium?.copyWith(
@@ -645,6 +594,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 height: 1.45,
                               ),
                             ),
+                          ],
                           const SizedBox(height: AppSpacing.md),
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -684,98 +634,254 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   const SizedBox(height: AppSpacing.lg),
 
-                  // Compact "Mini reto del día" card with soft lime/mint accent
+                  // Compact "Mini reto del día" card synced with Mis Retos (ChallengesProvider)
                   Semantics(
                     identifier: 'card_mini_challenge',
                     label: 'Mini reto del día',
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.softMint,
+                    child: Material(
+                      color: AppColors.softMint,
+                      borderRadius: BorderRadius.circular(AppRadii.lg),
+                      child: InkWell(
                         borderRadius: BorderRadius.circular(AppRadii.lg),
-                        border: Border.all(
-                          color: AppColors.accentLime,
-                          width: 1.4,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Semantics(
-                            identifier: 'checkbox_mini_challenge',
-                            label: 'Completar mini reto del día',
-                            checked: _miniChallengeDone,
-                            child: Checkbox(
-                              value: _miniChallengeDone,
-                              activeColor: AppColors.onAccentLime,
-                              checkColor: AppColors.accentLime,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              onChanged: (value) {
-                                setState(
-                                  () => _miniChallengeDone = value ?? false,
-                                );
-                              },
+                        onTap: () => context.push('/home/challenges'),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 14,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(AppRadii.lg),
+                            border: Border.all(
+                              color: AppColors.accentLime,
+                              width: 1.4,
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
+                          child: Row(
+                            children: [
+                              Semantics(
+                                identifier: 'checkbox_mini_challenge',
+                                label: 'Completar mini reto del día',
+                                checked: miniChallengeDone,
+                                child: Checkbox(
+                                  value: miniChallengeDone,
+                                  activeColor: AppColors.onAccentLime,
+                                  checkColor: AppColors.accentLime,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  onChanged: (_) =>
+                                      challenges.toggleDay(challengeDay),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    Row(
+                                      children: [
+                                        Text(
+                                          'Mini reto del día',
+                                          style: textTheme.labelMedium
+                                              ?.copyWith(
+                                                color: AppColors.onAccentLime,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                        if (miniChallengeDone) ...[
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.accentLime,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    AppRadii.pill,
+                                                  ),
+                                            ),
+                                            child: Text(
+                                              '¡Hecho!',
+                                              style: textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color:
+                                                        AppColors.onAccentLime,
+                                                    fontSize: 11,
+                                                  ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
                                     Text(
-                                      'Mini reto del día',
-                                      style: textTheme.labelMedium?.copyWith(
-                                        color: AppColors.onAccentLime,
-                                        fontWeight: FontWeight.w700,
+                                      todayChallenge.description,
+                                      style: textTheme.bodyMedium?.copyWith(
+                                        color: AppColors.onSurface,
+                                        decoration: miniChallengeDone
+                                            ? TextDecoration.lineThrough
+                                            : null,
                                       ),
                                     ),
-                                    if (_miniChallengeDone) ...[
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.accentLime,
-                                          borderRadius: BorderRadius.circular(
-                                            AppRadii.pill,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          '¡Hecho!',
-                                          style: textTheme.labelSmall?.copyWith(
-                                            color: AppColors.onAccentLime,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
                                   ],
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  _todayMiniChallenge,
-                                  style: textTheme.bodyMedium?.copyWith(
-                                    color: AppColors.onSurface,
-                                    decoration: _miniChallengeDone
-                                        ? TextDecoration.lineThrough
-                                        : null,
+                              ),
+                              const SizedBox(width: 8),
+                              Semantics(
+                                identifier: 'btn_open_challenges',
+                                label: 'Ver todos mis retos',
+                                button: true,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.charcoal,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadii.pill,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'Mis retos',
+                                        style: textTheme.labelSmall?.copyWith(
+                                          color: AppColors.accentLime,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 2),
+                                      const Icon(
+                                        Icons.arrow_forward_rounded,
+                                        size: 13,
+                                        color: AppColors.accentLime,
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
+
+                  if (home.lessons.isNotEmpty) ...[
+                    const SizedBox(height: AppSpacing.xl),
+                    Semantics(
+                      identifier: 'section_creator_lessons',
+                      label: 'Lecciones del creador',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Lecciones del creador',
+                                style: textTheme.titleMedium,
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryContainer,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadii.pill,
+                                  ),
+                                ),
+                                child: Text(
+                                  '${home.lessons.length}',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: AppColors.onPrimaryContainer,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          ...home.lessons.take(5).map((lesson) {
+                            return Padding(
+                              padding: const EdgeInsets.only(
+                                bottom: AppSpacing.sm,
+                              ),
+                              child: AppCard(
+                                borderRadius: AppRadii.lg,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 14,
+                                ),
+                                semanticsId: 'card_lesson_${lesson.id}',
+                                semanticsLabel: lesson.displayTitle,
+                                onTap: () => _openLessonSheet(lesson),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Container(
+                                      width: 40,
+                                      height: 40,
+                                      decoration: const BoxDecoration(
+                                        color: AppColors.primaryContainer,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.lightbulb_outline_rounded,
+                                        color: AppColors.primary,
+                                        size: 20,
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.md),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            lesson.displayTitle,
+                                            style: textTheme.titleMedium,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            lesson.content,
+                                            style: textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  color: AppColors
+                                                      .onSurfaceVariant,
+                                                  height: 1.4,
+                                                ),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    const Padding(
+                                      padding: EdgeInsets.only(top: 8),
+                                      child: Icon(
+                                        Icons.chevron_right_rounded,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+                  ],
 
                   if (home.errorMessage != null) ...[
                     const SizedBox(height: AppSpacing.md),
@@ -952,10 +1058,365 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                   ),
+
+                  const SizedBox(height: AppSpacing.md),
+
+                  // Quick Access: "Historia del creador" (Interactive Book)
+                  Semantics(
+                    identifier: 'card_quick_my_story',
+                    label:
+                        'Historia del creador: cómo nació esta app, 11 capítulos',
+                    button: true,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [AppColors.charcoal, Color(0xFF2D2E46)],
+                        ),
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.14),
+                            blurRadius: 14,
+                            offset: const Offset(0, 5),
+                          ),
+                        ],
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(AppRadii.lg),
+                          onTap: () => context.push('/home/story'),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.accentLime,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.menu_book_rounded,
+                                    color: AppColors.onAccentLime,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.md),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Historia del creador',
+                                        style: textTheme.titleMedium?.copyWith(
+                                          color: AppColors.onPrimary,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Cómo nació esta app · 11 capítulos',
+                                        style: textTheme.bodyMedium?.copyWith(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.82,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: AppColors.accentLime,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: AppSpacing.md),
+
+                  // Quick Access: "Canales y Videos"
+                  Semantics(
+                    identifier: 'card_quick_inspiration',
+                    label:
+                        'Canales y Videos: videos y canales recomendados para ti',
+                    button: true,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            AppColors.primaryContainer,
+                            AppColors.softPeach,
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                        border: Border.all(color: AppColors.outlineVariant),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: AppColors.softShadow,
+                            blurRadius: 14,
+                            offset: Offset(0, 5),
+                          ),
+                        ],
+                      ),
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(AppRadii.lg),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(AppRadii.lg),
+                          onTap: () => context.push('/home/inspiration'),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.surfaceLowest,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.play_lesson_rounded,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.md),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Canales y Videos',
+                                        style: textTheme.titleMedium?.copyWith(
+                                          color: AppColors.onSurface,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Videos y canales recomendados',
+                                        style: textTheme.bodyMedium?.copyWith(
+                                          color: AppColors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: AppColors.primary,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
           ),
+        ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CheckinBottomSheet extends StatefulWidget {
+  const _CheckinBottomSheet();
+
+  @override
+  State<_CheckinBottomSheet> createState() => _CheckinBottomSheetState();
+}
+
+class _CheckinBottomSheetState extends State<_CheckinBottomSheet> {
+  late String _selectedMood;
+  late final TextEditingController _noteController;
+
+  @override
+  void initState() {
+    super.initState();
+    final home = context.read<HomeProvider>();
+    _selectedMood = home.currentMood;
+    _noteController = TextEditingController(
+      text: home.latestCheckin?.note ?? '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    FocusScope.of(context).unfocus();
+    final home = context.read<HomeProvider>();
+    final ok = await home.saveCheckin(
+      mood: _selectedMood,
+      note: _noteController.text,
+    );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.of(context).pop(true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final home = context.watch<HomeProvider>();
+    final textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: AppTheme.sheetGradient,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xl)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.pageMargin,
+        AppSpacing.xl,
+        AppSpacing.pageMargin,
+        MediaQuery.of(context).viewInsets.bottom + AppSpacing.pageMargin,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.outlineVariant,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Text('¿Cómo te sientes hoy?', style: textTheme.headlineMedium),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Registrar tu estado emocional te ayuda a observar tu progreso con compasión.',
+              style: textTheme.bodyMedium?.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: AppConstants.moodOptions.map((option) {
+                final selected = _selectedMood == option.value;
+                return Semantics(
+                  identifier: 'chip_mood_${option.value}',
+                  label: option.label,
+                  selected: selected,
+                  button: true,
+                  child: ChoiceChip(
+                    label: Text('${option.emoji} ${option.label}'),
+                    selected: selected,
+                    showCheckmark: false,
+                    selectedColor: AppColors.primary,
+                    backgroundColor: AppColors.surface,
+                    labelStyle: textTheme.labelMedium?.copyWith(
+                      color: selected
+                          ? AppColors.onPrimary
+                          : AppColors.onSurface,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadii.pill),
+                      side: BorderSide(
+                        color: selected
+                            ? AppColors.primary
+                            : AppColors.outlineVariant,
+                      ),
+                    ),
+                    onSelected: (_) {
+                      home.clearCheckinError();
+                      setState(() => _selectedMood = option.value);
+                    },
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Semantics(
+              identifier: 'input_checkin_note',
+              label: 'Nota emocional opcional',
+              textField: true,
+              child: TextField(
+                controller: _noteController,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  hintText: 'Añade una nota breve si lo deseas...',
+                ),
+              ),
+            ),
+            if (home.checkinErrorMessage != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              Semantics(
+                identifier: 'label_checkin_error',
+                label: home.checkinErrorMessage!,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.error.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(AppRadii.regular),
+                    border: Border.all(
+                      color: AppColors.error.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        color: AppColors.error,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          home.checkinErrorMessage!,
+                          style: textTheme.labelSmall?.copyWith(
+                            color: AppColors.error,
+                            height: 1.35,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.xl),
+            AppButton(
+              label: 'Guardar estado de ánimo',
+              semanticsId: 'btn_save_checkin',
+              isLoading: home.isSavingCheckin,
+              onPressed: _submit,
+            ),
+          ],
         ),
       ),
     );
@@ -1133,6 +1594,123 @@ class _BreathingExerciseModalState extends State<_BreathingExerciseModal> {
                 : (_isRunning ? 'Pausar' : 'Reanudar'),
             semanticsId: 'btn_toggle_breathing',
             onPressed: _toggleOrRestart,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LessonDetailSheet extends StatelessWidget {
+  const _LessonDetailSheet({required this.lesson, this.formattedDate});
+
+  final LessonModel lesson;
+  final String? formattedDate;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.78,
+      ),
+      decoration: const BoxDecoration(
+        gradient: AppTheme.sheetGradient,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadii.xl)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.pageMargin,
+        AppSpacing.lg,
+        AppSpacing.pageMargin,
+        MediaQuery.of(context).padding.bottom + AppSpacing.pageMargin,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.outlineVariant,
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryContainer,
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.lightbulb_outline_rounded,
+                      size: 15,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      formattedDate != null
+                          ? 'Lección · $formattedDate'
+                          : 'Lección del creador',
+                      style: textTheme.labelSmall?.copyWith(
+                        color: AppColors.onPrimaryContainer,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              Semantics(
+                identifier: 'btn_close_lesson',
+                label: 'Cerrar lección',
+                button: true,
+                child: IconButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(lesson.displayTitle, style: textTheme.headlineMedium),
+          const SizedBox(height: AppSpacing.md),
+          Flexible(
+            child: SingleChildScrollView(
+              child: Container(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceLowest,
+                  borderRadius: BorderRadius.circular(AppRadii.lg),
+                  border: Border.all(color: AppColors.outlineVariant),
+                ),
+                child: Text(
+                  lesson.content,
+                  style: textTheme.bodyLarge?.copyWith(
+                    color: AppColors.onSurface,
+                    height: 1.6,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          AppButton(
+            label: 'Entendido',
+            semanticsId: 'btn_lesson_done',
+            onPressed: () => Navigator.of(context).pop(),
           ),
         ],
       ),

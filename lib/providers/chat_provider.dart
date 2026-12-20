@@ -6,14 +6,25 @@ import '../models/message.dart';
 import '../services/chat_service.dart';
 
 class ChatProvider extends ChangeNotifier {
-  ChatProvider(this._service);
+  ChatProvider(
+    this._service, {
+    List<ConversationModel> initialConversations = const [],
+    ConversationModel? initialActiveConversation,
+    List<MessageModel> initialMessages = const [],
+    int? initialAnimatingMessageId,
+  }) : _conversations = List<ConversationModel>.from(initialConversations),
+       _activeConversation = initialActiveConversation,
+       _messages = List<MessageModel>.from(initialMessages),
+       _animatingMessageId = initialAnimatingMessageId;
 
   final ChatService _service;
 
-  List<ConversationModel> _conversations = [];
+  List<ConversationModel> _conversations;
   ConversationModel? _activeConversation;
-  List<MessageModel> _messages = [];
+  List<MessageModel> _messages;
+  int? _animatingMessageId;
   bool _isLoading = false;
+  bool _isLoadingHistory = false;
   bool _isSending = false;
   String? _errorMessage;
 
@@ -21,15 +32,26 @@ class ChatProvider extends ChangeNotifier {
       List.unmodifiable(_conversations);
   ConversationModel? get activeConversation => _activeConversation;
   List<MessageModel> get messages => List.unmodifiable(_messages);
+  int? get animatingMessageId => _animatingMessageId;
   bool get isLoading => _isLoading;
+  bool get isLoadingHistory => _isLoadingHistory;
   bool get isSending => _isSending;
   String? get errorMessage => _errorMessage;
+
+  void markAnimationComplete(int messageId) {
+    if (_animatingMessageId == messageId) {
+      _animatingMessageId = null;
+      notifyListeners();
+    }
+  }
 
   void reset() {
     _conversations = [];
     _activeConversation = null;
     _messages = [];
+    _animatingMessageId = null;
     _isLoading = false;
+    _isLoadingHistory = false;
     _isSending = false;
     _errorMessage = null;
     notifyListeners();
@@ -40,6 +62,7 @@ class ChatProvider extends ChangeNotifier {
 
     _isLoading = true;
     _errorMessage = null;
+    _animatingMessageId = null;
     notifyListeners();
 
     try {
@@ -64,10 +87,33 @@ class ChatProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> refreshConversations() async {
+    _isLoadingHistory = true;
+    notifyListeners();
+
+    try {
+      final fetched = await _service.getConversations();
+      _conversations = fetched;
+      if (_activeConversation != null) {
+        final match = fetched.where((c) => c.id == _activeConversation!.id);
+        if (match.isNotEmpty) {
+          _activeConversation = match.first;
+        }
+      }
+    } catch (_) {
+      // Keep current cached conversation list if refresh fails.
+    } finally {
+      _isLoadingHistory = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> selectConversation(
     int conversationId, {
     bool notifyLoading = true,
   }) async {
+    _animatingMessageId = null;
+
     if (notifyLoading) {
       _isLoading = true;
       _errorMessage = null;
@@ -78,6 +124,7 @@ class ChatProvider extends ChangeNotifier {
       final result = await _service.getMessages(conversationId);
       _activeConversation = result.conversation;
       _messages = result.messages;
+      _upsertConversation(result.conversation, moveToTop: false);
     } on ApiException catch (e) {
       _errorMessage = e.message;
     } catch (_) {
@@ -93,13 +140,14 @@ class ChatProvider extends ChangeNotifier {
   Future<void> startNewConversation() async {
     _isLoading = true;
     _errorMessage = null;
+    _animatingMessageId = null;
     notifyListeners();
 
     try {
       final created = await _service.createConversation(
         title: 'Nueva conversación',
       );
-      _conversations = [created, ..._conversations];
+      _upsertConversation(created, moveToTop: true);
       _activeConversation = created;
       _messages = [];
     } on ApiException catch (e) {
@@ -125,7 +173,7 @@ class ChatProvider extends ChangeNotifier {
         final created = await _service.createConversation(
           title: 'Acompañamiento diario',
         );
-        _conversations = [created, ..._conversations];
+        _upsertConversation(created, moveToTop: true);
         _activeConversation = created;
       } on ApiException catch (e) {
         _errorMessage = e.message;
@@ -135,6 +183,7 @@ class ChatProvider extends ChangeNotifier {
       }
     }
 
+    final wasFirstMessage = _messages.isEmpty;
     final conversationId = _activeConversation!.id;
     final optimisticMessage = MessageModel(
       id: -DateTime.now().millisecondsSinceEpoch,
@@ -157,6 +206,24 @@ class ChatProvider extends ChangeNotifier {
         result.userMessage,
         result.assistantMessage,
       ];
+      _animatingMessageId = result.assistantMessage.id;
+
+      // Update active conversation metadata & friendly excerpt title in history.
+      final currentTitle = _activeConversation!.title.trim();
+      final resolvedTitle =
+          (wasFirstMessage &&
+              (currentTitle.isEmpty || currentTitle == 'Nueva conversación'))
+          ? (trimmed.length <= 48 ? trimmed : '${trimmed.substring(0, 45)}...')
+          : _activeConversation!.title;
+
+      final updatedConv = _activeConversation!.copyWith(
+        title: resolvedTitle,
+        latestMessage: result.assistantMessage,
+        updatedAt: result.assistantMessage.createdAt ?? DateTime.now(),
+      );
+      _activeConversation = updatedConv;
+      _upsertConversation(updatedConv, moveToTop: true);
+
       _isSending = false;
       notifyListeners();
       return true;
@@ -173,5 +240,26 @@ class ChatProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  void _upsertConversation(
+    ConversationModel conversation, {
+    required bool moveToTop,
+  }) {
+    final existingIndex = _conversations.indexWhere(
+      (c) => c.id == conversation.id,
+    );
+    final updated = List<ConversationModel>.from(_conversations);
+    if (existingIndex >= 0) {
+      if (moveToTop) {
+        updated.removeAt(existingIndex);
+        updated.insert(0, conversation);
+      } else {
+        updated[existingIndex] = conversation;
+      }
+    } else {
+      updated.insert(0, conversation);
+    }
+    _conversations = updated;
   }
 }

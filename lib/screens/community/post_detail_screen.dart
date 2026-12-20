@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../models/post.dart';
 import '../../providers/community_provider.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/app_gradient_background.dart';
 
 class PostDetailScreen extends StatefulWidget {
   const PostDetailScreen({super.key, required this.postId, this.initialPost});
@@ -193,9 +194,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.lightStatusBar,
-      child: Scaffold(
-        backgroundColor: AppColors.surface,
-        body: Column(
+      child: AppGradientBackground(
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Column(
           children: [
             // Curved Indigo -> Lavender Header
             Container(
@@ -720,6 +722,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     ),
             ),
           ],
+        ),
         ),
       ),
     );

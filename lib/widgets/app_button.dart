@@ -28,11 +28,7 @@ class AppButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final backgroundColor = switch (variant) {
-      AppButtonVariant.primary => AppColors.primary,
-      AppButtonVariant.secondary => AppColors.surfaceLowest,
-      AppButtonVariant.danger => AppColors.error,
-    };
+    final enabled = onPressed != null && !isLoading;
 
     final foregroundColor = switch (variant) {
       AppButtonVariant.primary => AppColors.onPrimary,
@@ -40,56 +36,92 @@ class AppButton extends StatelessWidget {
       AppButtonVariant.danger => AppColors.onError,
     };
 
-    final borderSide = variant == AppButtonVariant.secondary
-        ? const BorderSide(color: AppColors.outlineVariant)
-        : BorderSide.none;
+    final BoxDecoration decoration = switch (variant) {
+      AppButtonVariant.primary => BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: enabled
+              ? const [AppColors.primary, Color(0xFF7779F0)]
+              : [
+                  AppColors.primary.withValues(alpha: 0.55),
+                  const Color(0xFF7779F0).withValues(alpha: 0.55),
+                ],
+        ),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        boxShadow: enabled
+            ? const [
+                BoxShadow(
+                  color: AppColors.primaryShadow,
+                  blurRadius: 16,
+                  offset: Offset(0, 7),
+                ),
+              ]
+            : null,
+      ),
+      AppButtonVariant.secondary => BoxDecoration(
+        color: AppColors.surfaceLowest,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        border: Border.all(color: AppColors.outlineVariant, width: 1.2),
+        boxShadow: const [
+          BoxShadow(
+            color: AppColors.softShadow,
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      AppButtonVariant.danger => BoxDecoration(
+        color: enabled
+            ? AppColors.error
+            : AppColors.error.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+      ),
+    };
+
+    final childContent = isLoading
+        ? SizedBox(
+            height: 20,
+            width: 20,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.2,
+              valueColor: AlwaysStoppedAnimation<Color>(foregroundColor),
+            ),
+          )
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (leading != null) ...[leading!, const SizedBox(width: 10)],
+              Flexible(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: foregroundColor,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          );
 
     final button = SizedBox(
       width: fullWidth ? double.infinity : null,
-      child: ElevatedButton(
-        onPressed: isLoading ? null : onPressed,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: backgroundColor,
-          foregroundColor: foregroundColor,
-          disabledBackgroundColor: backgroundColor.withValues(alpha: 0.55),
-          disabledForegroundColor: foregroundColor.withValues(alpha: 0.8),
-          elevation: variant == AppButtonVariant.secondary ? 0 : 2,
-          shadowColor: AppColors.softShadow,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-          shape: RoundedRectangleBorder(
+      child: DecoratedBox(
+        decoration: decoration,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(AppRadii.pill),
+          child: InkWell(
+            onTap: enabled ? onPressed : null,
             borderRadius: BorderRadius.circular(AppRadii.pill),
-            side: borderSide,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+              child: Center(child: childContent),
+            ),
           ),
         ),
-        child: isLoading
-            ? SizedBox(
-                height: 20,
-                width: 20,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.2,
-                  valueColor: AlwaysStoppedAnimation<Color>(foregroundColor),
-                ),
-              )
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (leading != null) ...[
-                    leading!,
-                    const SizedBox(width: 10),
-                  ],
-                  Flexible(
-                    child: Text(
-                      label,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: foregroundColor,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
       ),
     );
 
@@ -101,7 +133,7 @@ class AppButton extends StatelessWidget {
       identifier: semanticsId,
       label: semanticsLabel ?? label,
       button: true,
-      enabled: onPressed != null && !isLoading,
+      enabled: enabled,
       child: button,
     );
   }
