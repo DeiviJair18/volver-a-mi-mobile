@@ -850,6 +850,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ),
                               )
+                            else if (auth.userContext == null &&
+                                auth.errorMessage != null)
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    auth.errorMessage!,
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: AppColors.error,
+                                    ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.md),
+                                  AppButton(
+                                    label: 'Reintentar cargar contexto',
+                                    variant: AppButtonVariant.secondary,
+                                    semanticsId: 'btn_retry_load_context',
+                                    onPressed: () async {
+                                      await auth.loadContext(force: true);
+                                      if (mounted) _syncControllers();
+                                    },
+                                  ),
+                                ],
+                              )
                             else if (auth.userContext == null)
                               Text(
                                 'Aún no tienes un contexto emocional registrado.',
