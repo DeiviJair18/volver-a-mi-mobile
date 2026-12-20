@@ -786,6 +786,7 @@ void main() {
 
       expect(find.text('Lecciones del creador'), findsOneWidget);
       expect(find.text('Compartido hoy'), findsOneWidget);
+      expect(find.text('Del creador hoy'), findsNothing);
       expect(find.text('Solo hoy · 1'), findsOneWidget);
       expect(find.text('TikTok que me inspiró hoy'), findsOneWidget);
 

@@ -1141,6 +1141,70 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ],
 
+                  if (home.lessons.isEmpty && home.dailyMedia.isEmpty) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    Semantics(
+                      identifier: 'card_daily_creator_empty',
+                      label:
+                          'Del creador hoy: aún no hay lecciones ni videos nuevos hoy',
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 14,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryContainer.withValues(
+                            alpha: 0.45,
+                          ),
+                          borderRadius: BorderRadius.circular(AppRadii.lg),
+                          border: Border.all(
+                            color: AppColors.primary.withValues(alpha: 0.14),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: const BoxDecoration(
+                                color: AppColors.surfaceLowest,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.auto_awesome_outlined,
+                                color: AppColors.primary,
+                                size: 19,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Del creador hoy',
+                                    style: textTheme.labelMedium?.copyWith(
+                                      color: AppColors.onPrimaryContainer,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Aún no hay lecciones ni videos nuevos hoy. Vuelve más tarde.',
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: AppColors.onSurfaceVariant,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+
                   if (home.errorMessage != null) ...[
                     const SizedBox(height: AppSpacing.md),
                     Text(
