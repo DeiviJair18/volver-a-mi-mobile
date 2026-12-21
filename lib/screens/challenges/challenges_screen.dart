@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/challenges_provider.dart';
+import '../../services/haptics_service.dart';
 import '../../widgets/app_gradient_background.dart';
 import '../../widgets/curved_gradient_header.dart';
 
@@ -214,6 +215,11 @@ class _ChallengesScreenState extends State<ChallengesScreen> {
                                   final nowDone = challenges.isCompleted(
                                     gridCurrentDay,
                                   );
+                                  if (nowDone) {
+                                    HapticsService.instance.mediumImpact();
+                                  } else {
+                                    HapticsService.instance.lightImpact();
+                                  }
                                   ScaffoldMessenger.of(context)
                                     ..hideCurrentSnackBar()
                                     ..showSnackBar(
@@ -288,6 +294,7 @@ class _ChallengesScreenState extends State<ChallengesScreen> {
                         isFuture: isFuture,
                         onTap: () {
                           if (isFuture) {
+                            HapticsService.instance.selectionClick();
                             ScaffoldMessenger.of(context)
                               ..hideCurrentSnackBar()
                               ..showSnackBar(
@@ -298,6 +305,12 @@ class _ChallengesScreenState extends State<ChallengesScreen> {
                                 ),
                               );
                             return;
+                          }
+                          final willComplete = !challenges.isCompleted(day);
+                          if (willComplete) {
+                            HapticsService.instance.mediumImpact();
+                          } else {
+                            HapticsService.instance.lightImpact();
                           }
                           challenges.toggleDay(day);
                         },

@@ -6,8 +6,10 @@ import 'package:provider/provider.dart';
 import '../../core/theme.dart';
 import '../../models/post.dart';
 import '../../providers/community_provider.dart';
+import '../../services/haptics_service.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_gradient_background.dart';
+import '../../widgets/mascot_widget.dart';
 
 class CommunityScreen extends StatefulWidget {
   const CommunityScreen({super.key});
@@ -58,6 +60,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
 
     if (!mounted) return;
     if (ok) {
+      HapticsService.instance.mediumImpact();
       _composerController.clear();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Tu historia se compartió en la comunidad.')),
@@ -260,14 +263,20 @@ class _CommunityScreenState extends State<CommunityScreen> {
                           label: 'Todas',
                           selected: community.scope == 'all',
                           semanticsId: 'tab_posts_all',
-                          onTap: () => community.setScope('all'),
+                          onTap: () {
+                            HapticsService.instance.selectionClick();
+                            community.setScope('all');
+                          },
                         ),
                         const SizedBox(width: 4),
                         _ScopeTab(
                           label: 'Mis historias',
                           selected: community.scope == 'mine',
                           semanticsId: 'tab_posts_mine',
-                          onTap: () => community.setScope('mine'),
+                          onTap: () {
+                            HapticsService.instance.selectionClick();
+                            community.setScope('mine');
+                          },
                         ),
                       ],
                     ),
@@ -410,10 +419,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
                       padding: const EdgeInsets.all(AppSpacing.pageMargin),
                       child: Column(
                         children: [
-                          const Icon(
-                            Icons.forum_outlined,
-                            size: 36,
-                            color: AppColors.tertiary,
+                          const MascotWidget(
+                            variant: MascotVariant.welcome,
+                            mood: MascotMood.empty,
+                            size: 76,
+                            animate: false,
                           ),
                           const SizedBox(height: 12),
                           Text(
@@ -445,8 +455,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
                             '/community/post/${post.id}',
                             extra: post,
                           ),
-                          onToggleReaction: () =>
-                              community.toggleReaction(post.id),
+                          onToggleReaction: () {
+                            HapticsService.instance.lightImpact();
+                            community.toggleReaction(post.id);
+                          },
                           onDelete: post.isMine
                               ? () => _confirmDelete(post)
                               : null,

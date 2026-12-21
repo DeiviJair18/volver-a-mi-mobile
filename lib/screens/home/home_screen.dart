@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +15,7 @@ import '../../models/lesson.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/challenges_provider.dart';
 import '../../providers/home_provider.dart';
+import '../../services/haptics_service.dart';
 import '../../services/notification_service.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
@@ -418,16 +420,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ],
                       ),
                       child: Stack(
+                        clipBehavior: Clip.none,
                         children: [
-                          const Positioned(
-                            top: 10,
-                            right: 10,
-                            child: MascotWidget(
-                              variant: MascotVariant.homeCorner,
-                              size: 72,
-                              animate: false,
-                            ),
-                          ),
                           Padding(
                             padding: const EdgeInsets.all(
                               AppSpacing.pageMargin,
@@ -436,7 +430,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Padding(
-                                  padding: const EdgeInsets.only(right: 68),
+                                  padding: const EdgeInsets.only(right: 76),
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -540,6 +534,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   ],
                                 ),
                               ],
+                            ),
+                          ),
+                          Positioned(
+                            top: 10,
+                            right: 10,
+                            child: _InteractiveHomeMascot(
+                              mood: mascotMoodFromCheckin(home.currentMood),
                             ),
                           ),
                         ],
@@ -758,7 +759,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 child: IconButton(
                                   onPressed: home.dailyMessage == null
                                       ? null
-                                      : () => home.toggleFavorite(),
+                                      : () {
+                                          HapticsService.instance.lightImpact();
+                                          home.toggleFavorite();
+                                        },
                                   icon: Icon(
                                     (home.dailyMessage?.isFavorite ?? false)
                                         ? Icons.favorite_rounded
@@ -811,8 +815,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(6),
                                   ),
-                                  onChanged: (_) =>
-                                      challenges.toggleDay(challengeDay),
+                                  onChanged: (_) {
+                                    final willComplete = !miniChallengeDone;
+                                    if (willComplete) {
+                                      HapticsService.instance.mediumImpact();
+                                    } else {
+                                      HapticsService.instance.lightImpact();
+                                    }
+                                    challenges.toggleDay(challengeDay);
+                                  },
                                 ),
                               ),
                               const SizedBox(width: 6),
@@ -1244,18 +1255,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         ),
                         child: Row(
                           children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: const BoxDecoration(
-                                color: AppColors.surfaceLowest,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.auto_awesome_outlined,
-                                color: AppColors.primary,
-                                size: 19,
-                              ),
+                            const MascotWidget(
+                              variant: MascotVariant.homeCorner,
+                              mood: MascotMood.sleepy,
+                              size: 46,
+                              animate: false,
                             ),
                             const SizedBox(width: AppSpacing.md),
                             Expanded(
@@ -1678,6 +1682,7 @@ class _CheckinBottomSheetState extends State<_CheckinBottomSheet> {
     );
     if (!mounted) return;
     if (ok) {
+      HapticsService.instance.mediumImpact();
       Navigator.of(context).pop(true);
     }
   }
@@ -1753,6 +1758,7 @@ class _CheckinBottomSheetState extends State<_CheckinBottomSheet> {
                       ),
                     ),
                     onSelected: (_) {
+                      HapticsService.instance.selectionClick();
                       home.clearCheckinError();
                       setState(() => _selectedMood = option.value);
                     },
@@ -1852,14 +1858,29 @@ class _BreathingExerciseModalState extends State<_BreathingExerciseModal> {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || !_isRunning) return;
+      final previousPhase = _phaseIndex;
+      var completedNow = false;
+      var phaseChanged = false;
       setState(() {
         if (_elapsedSeconds < _totalSeconds) {
           _elapsedSeconds++;
+          if (_elapsedSeconds >= _totalSeconds) {
+            _isRunning = false;
+            _timer?.cancel();
+            completedNow = true;
+          } else if (_phaseIndex != previousPhase) {
+            phaseChanged = true;
+          }
         } else {
           _isRunning = false;
           _timer?.cancel();
         }
       });
+      if (completedNow) {
+        HapticsService.instance.mediumImpact();
+      } else if (phaseChanged) {
+        HapticsService.instance.breathingPhasePulse();
+      }
     });
   }
 
@@ -1883,16 +1904,26 @@ class _BreathingExerciseModalState extends State<_BreathingExerciseModal> {
     };
   }
 
-  double get _mascotScale {
-    if (_remainingSeconds == 0) return 1.0;
+  MascotMood get _mascotMood {
+    if (_remainingSeconds == 0) return MascotMood.happy;
     return switch (_phaseIndex) {
-      0 => 1.12,
-      1 => 1.12,
+      0 => MascotMood.breathingIn,
+      1 => MascotMood.calm,
+      _ => MascotMood.breathingOut,
+    };
+  }
+
+  double get _mascotScale {
+    if (_remainingSeconds == 0) return 1.04;
+    return switch (_phaseIndex) {
+      0 => 1.14,
+      1 => 1.14,
       _ => 0.94,
     };
   }
 
   void _toggleOrRestart() {
+    HapticsService.instance.lightImpact();
     setState(() {
       if (_remainingSeconds == 0) {
         _elapsedSeconds = 0;
@@ -1957,8 +1988,9 @@ class _BreathingExerciseModalState extends State<_BreathingExerciseModal> {
             scale: _mascotScale,
             duration: const Duration(milliseconds: 1400),
             curve: Curves.easeInOut,
-            child: const MascotWidget(
+            child: MascotWidget(
               variant: MascotVariant.transition,
+              mood: _mascotMood,
               size: 136,
             ),
           ),
@@ -2117,6 +2149,196 @@ class _LessonDetailSheet extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _InteractiveHomeMascot extends StatefulWidget {
+  const _InteractiveHomeMascot({required this.mood});
+
+  final MascotMood mood;
+
+  @override
+  State<_InteractiveHomeMascot> createState() => _InteractiveHomeMascotState();
+}
+
+class _InteractiveHomeMascotState extends State<_InteractiveHomeMascot>
+    with SingleTickerProviderStateMixin {
+  static const List<String> _companionPhrases = [
+    'Qué bueno verte hoy.',
+    'Aquí estoy contigo un rato.',
+    'No tienes que resolver todo hoy.',
+    'Un paso tranquilo también cuenta.',
+    'Date un respiro si lo necesitas.',
+    'Paso a paso, a tu propio ritmo.',
+    'Hoy ya suma con solo estar aquí.',
+    'Tómate este día con calma.',
+  ];
+
+  final math.Random _random = math.Random();
+  late final AnimationController _bounceController;
+  late final Animation<double> _bounceScale;
+  Timer? _hideTimer;
+  String? _activePhrase;
+  int _lastIndex = -1;
+
+  @override
+  void initState() {
+    super.initState();
+    _bounceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 380),
+    );
+    _bounceScale = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween(begin: 1.0, end: 1.15).chain(
+          CurveTween(curve: Curves.easeOut),
+        ),
+        weight: 42,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 1.15, end: 0.95).chain(
+          CurveTween(curve: Curves.easeInOut),
+        ),
+        weight: 30,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 0.95, end: 1.0).chain(
+          CurveTween(curve: Curves.easeOut),
+        ),
+        weight: 28,
+      ),
+    ]).animate(_bounceController);
+  }
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    _bounceController.dispose();
+    super.dispose();
+  }
+
+  void _handleTap() {
+    HapticsService.instance.lightImpact();
+
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (!reduceMotion) {
+      _bounceController.forward(from: 0);
+    }
+
+    var nextIndex = _random.nextInt(_companionPhrases.length);
+    if (nextIndex == _lastIndex && _companionPhrases.length > 1) {
+      nextIndex = (nextIndex + 1) % _companionPhrases.length;
+    }
+    _lastIndex = nextIndex;
+
+    _hideTimer?.cancel();
+    setState(() {
+      _activePhrase = _companionPhrases[nextIndex];
+    });
+
+    _hideTimer = Timer(const Duration(milliseconds: 3600), () {
+      if (!mounted) return;
+      setState(() => _activePhrase = null);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Semantics(
+          identifier: 'btn_home_mascot',
+          label: 'Mascota de Volver a Mí, toca para ver un mensaje breve',
+          button: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _handleTap,
+            child: ScaleTransition(
+              scale: _bounceScale,
+              child: MascotWidget(
+                variant: MascotVariant.homeCorner,
+                mood: widget.mood,
+                size: 72,
+                animate: false,
+              ),
+            ),
+          ),
+        ),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.92, end: 1.0).animate(animation),
+              alignment: Alignment.topRight,
+              child: child,
+            ),
+          ),
+          child: _activePhrase == null
+              ? const SizedBox.shrink()
+              : Padding(
+                  key: ValueKey<String>(_activePhrase!),
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Semantics(
+                    identifier: 'bubble_mascot_message',
+                    label: _activePhrase!,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 215),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceLowest,
+                          borderRadius: BorderRadius.circular(AppRadii.regular),
+                          border: Border.all(
+                            color: AppColors.accentLime,
+                            width: 1.2,
+                          ),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: AppColors.softShadow,
+                              blurRadius: 12,
+                              offset: Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: const BoxDecoration(
+                                color: AppColors.accentLime,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            Flexible(
+                              child: Text(
+                                _activePhrase!,
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: AppColors.onSurface,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ],
     );
   }
 }

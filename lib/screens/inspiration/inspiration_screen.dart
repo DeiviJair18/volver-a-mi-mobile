@@ -7,10 +7,12 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme.dart';
 import '../../models/inspiration_item.dart';
 import '../../providers/inspiration_provider.dart';
+import '../../services/haptics_service.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_gradient_background.dart';
 import '../../widgets/curved_gradient_header.dart';
+import '../../widgets/mascot_widget.dart';
 import 'inspiration_player_screen.dart';
 
 class InspirationScreen extends StatefulWidget {
@@ -200,7 +202,10 @@ class _InspirationScreenState extends State<InspirationScreen> {
                                   : AppColors.outlineVariant,
                             ),
                           ),
-                          onSelected: (_) => provider.selectType(typeValue),
+                          onSelected: (_) {
+                            HapticsService.instance.selectionClick();
+                            provider.selectType(typeValue);
+                          },
                         ),
                       ),
                     );
@@ -277,18 +282,11 @@ class _InspirationScreenState extends State<InspirationScreen> {
             padding: const EdgeInsets.all(AppSpacing.pageMargin),
             child: Column(
               children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: const BoxDecoration(
-                    color: AppColors.primaryContainer,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.ondemand_video_rounded,
-                    color: AppColors.primary,
-                    size: 28,
-                  ),
+                const MascotWidget(
+                  variant: MascotVariant.welcome,
+                  mood: MascotMood.empty,
+                  size: 76,
+                  animate: false,
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(

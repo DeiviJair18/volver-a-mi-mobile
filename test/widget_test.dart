@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:volver_a_mi_mobile/core/api_client.dart';
 import 'package:volver_a_mi_mobile/core/theme.dart';
@@ -33,14 +34,17 @@ import 'package:volver_a_mi_mobile/screens/story/story_book_screen.dart';
 import 'package:volver_a_mi_mobile/services/auth_service.dart';
 import 'package:volver_a_mi_mobile/services/chat_service.dart';
 import 'package:volver_a_mi_mobile/services/daily_progress_service.dart';
+import 'package:volver_a_mi_mobile/services/haptics_service.dart';
 import 'package:volver_a_mi_mobile/services/inspiration_service.dart';
 import 'package:volver_a_mi_mobile/services/notification_service.dart';
 import 'package:volver_a_mi_mobile/services/onboarding_service.dart';
 import 'package:volver_a_mi_mobile/services/story_service.dart';
+import 'package:volver_a_mi_mobile/widgets/mascot_widget.dart';
 
 void main() {
   setUpAll(() {
     GoogleFonts.config.allowRuntimeFetching = false;
+    SharedPreferences.setMockInitialValues({});
   });
 
   ApiClient buildTestApiClient() =>
@@ -893,4 +897,215 @@ void main() {
       expect(find.text('Abrir en Instagram'), findsOneWidget);
     },
   );
+
+  test('HapticsService invokes callbacks only when enabled', () async {
+    var selections = 0;
+    var lights = 0;
+    var mediums = 0;
+
+    final haptics = HapticsService.forTest(
+      initialEnabled: true,
+      selectionInvoker: () async => selections++,
+      lightInvoker: () async => lights++,
+      mediumInvoker: () async => mediums++,
+    );
+
+    await haptics.selectionClick();
+    await haptics.lightImpact();
+    await haptics.breathingPhasePulse();
+    await haptics.mediumImpact();
+
+    expect(selections, 1);
+    expect(lights, 2);
+    expect(mediums, 1);
+
+    await haptics.setEnabled(false, persist: false);
+    expect(haptics.isEnabled, isFalse);
+
+    await haptics.selectionClick();
+    await haptics.lightImpact();
+    await haptics.mediumImpact();
+
+    expect(selections, 1);
+    expect(lights, 2);
+    expect(mediums, 1);
+
+    await haptics.setEnabled(true, persist: false);
+    expect(haptics.isEnabled, isTrue);
+    expect(selections, 2); // Triggers gentle selection click on re-enable
+  });
+
+  testWidgets(
+    'MascotWidget renders all MascotMood expressions and Home mascot reacts and shows bubble on tap',
+    (WidgetTester tester) async {
+      expect(mascotMoodFromCheckin('motivado'), MascotMood.happy);
+      expect(mascotMoodFromCheckin('triste'), MascotMood.sad);
+      expect(mascotMoodFromCheckin('ansioso'), MascotMood.anxious);
+      expect(mascotMoodFromCheckin('pensativo'), MascotMood.tired);
+      expect(mascotMoodFromCheckin('en_calma'), MascotMood.calm);
+
+      // Render every MascotMood cleanly without painter errors
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: Wrap(
+              children: MascotMood.values
+                  .map(
+                    (m) => MascotWidget(
+                      variant: MascotVariant.welcome,
+                      mood: m,
+                      size: 48,
+                      animate: false,
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(MascotWidget), findsNWidgets(MascotMood.values.length));
+
+      // Verify HomeScreen corner mascot reflects check-in mood and shows bubble when tapped
+      final apiClient = buildTestApiClient();
+      final authProvider = AuthProvider(
+        authService: AuthService(apiClient),
+        onboardingService: OnboardingService(apiClient),
+        initialStatus: AuthStatus.authenticated,
+        initialUser: const UserModel(
+          id: 1,
+          name: 'Valeria QA',
+          email: 'qa@volverami.local',
+          daysSinceStart: 3,
+          daysUntilStart: 0,
+          hasOnboarding: true,
+        ),
+      );
+      final homeProvider = HomeProvider(
+        DailyProgressService(apiClient),
+        enableNotifications: false,
+        initialMessage: DailyMessageModel(
+          id: 1,
+          message: 'Paso a paso.',
+          messageDate: DateTime.now(),
+          isFavorite: false,
+          dayNumber: 3,
+        ),
+        initialCheckins: [
+          DailyCheckinModel(
+            id: 9,
+            mood: 'triste',
+            checkinDate: DateTime.now(),
+          ),
+        ],
+      );
+      final challengesProvider = ChallengesProvider(enablePersistence: false);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<HomeProvider>.value(value: homeProvider),
+            ChangeNotifierProvider<ChallengesProvider>.value(
+              value: challengesProvider,
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const HomeScreen(autoLoad: false),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final cornerMascot = tester.widget<MascotWidget>(
+        find
+            .byWidgetPredicate(
+              (w) => w is MascotWidget && w.size == 72,
+            )
+            .first,
+      );
+      expect(cornerMascot.mood, MascotMood.sad);
+
+      // Tap interactive Home mascot -> shows companion bubble
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.identifier == 'btn_home_mascot',
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 260));
+
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.identifier == 'bubble_mascot_message',
+        ),
+        findsOneWidget,
+      );
+
+      // Wait out bubble hide timer cleanly so no pending timer remains
+      await tester.pump(const Duration(seconds: 4));
+    },
+  );
+
+  testWidgets('ProfileScreen renders Vibración suave switch and toggles it', (
+    WidgetTester tester,
+  ) async {
+    final apiClient = buildTestApiClient();
+    final authProvider = AuthProvider(
+      authService: AuthService(apiClient),
+      onboardingService: OnboardingService(apiClient),
+      initialStatus: AuthStatus.authenticated,
+      initialUser: const UserModel(
+        id: 1,
+        name: 'Valeria QA',
+        email: 'qa@volverami.local',
+        daysSinceStart: 3,
+        daysUntilStart: 0,
+        hasOnboarding: true,
+      ),
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<AuthProvider>.value(
+        value: authProvider,
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const ProfileScreen(autoLoad: false),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.ensureVisible(find.text('Vibración suave'));
+    await tester.pump();
+
+    expect(find.text('Vibración suave'), findsOneWidget);
+    final hapticsSwitchFinder = find.descendant(
+      of: find.byWidgetPredicate(
+        (w) =>
+            w is Semantics &&
+            w.properties.identifier == 'switch_haptics_enabled',
+      ),
+      matching: find.byType(Switch),
+    );
+    expect(hapticsSwitchFinder, findsOneWidget);
+    expect(tester.widget<Switch>(hapticsSwitchFinder).value, isTrue);
+
+    await tester.ensureVisible(hapticsSwitchFinder);
+    await tester.tap(hapticsSwitchFinder);
+    await tester.pump();
+
+    expect(tester.widget<Switch>(hapticsSwitchFinder).value, isFalse);
+    expect(find.text('Desactivada en toda la app'), findsOneWidget);
+
+    // Reset singleton to default enabled state for clean test isolation
+    await HapticsService.instance.setEnabled(
+      true,
+      persist: false,
+      emitFeedback: false,
+    );
+  });
 }

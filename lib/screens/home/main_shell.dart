@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/theme.dart';
 import '../../providers/home_provider.dart';
+import '../../services/haptics_service.dart';
 import '../../services/notification_service.dart';
 import '../../widgets/app_gradient_background.dart';
 
@@ -59,6 +60,7 @@ class _MainShellState extends State<MainShell> {
   }
 
   void _onTap(int index) {
+    HapticsService.instance.selectionClick();
     final switchingToHome = index == 0;
     widget.navigationShell.goBranch(
       index,

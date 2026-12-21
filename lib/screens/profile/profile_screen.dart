@@ -15,6 +15,7 @@ import '../../providers/community_provider.dart';
 import '../../providers/home_provider.dart';
 import '../../providers/inspiration_provider.dart';
 import '../../providers/story_provider.dart';
+import '../../services/haptics_service.dart';
 import '../../services/notification_service.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
@@ -34,6 +35,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _hydrated = false;
   ReminderSettings _reminderSettings = const ReminderSettings();
   bool _updatingReminder = false;
+  bool _hapticsEnabled = HapticsService.instance.isEnabled;
 
   static const _monthsEs = [
     'enero',
@@ -62,8 +64,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _syncControllers();
         }
         final savedReminder = await NotificationService.instance.loadSettings();
+        final savedHaptics = await HapticsService.instance.load();
         if (mounted) {
-          setState(() => _reminderSettings = savedReminder);
+          setState(() {
+            _reminderSettings = savedReminder;
+            _hapticsEnabled = savedHaptics;
+          });
         }
       });
     } else {
@@ -73,6 +79,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         }
       });
     }
+  }
+
+  Future<void> _toggleHaptics(bool enabled) async {
+    setState(() => _hapticsEnabled = enabled);
+    await HapticsService.instance.setEnabled(enabled);
   }
 
   Future<void> _toggleDailyReminder(bool enabled) async {
@@ -226,6 +237,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (!mounted) return;
     if (ok) {
+      HapticsService.instance.mediumImpact();
       _syncControllers();
     }
     ScaffoldMessenger.of(context)
@@ -371,6 +383,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final auth = context.read<AuthProvider>();
       final ok = await auth.uploadAvatar(bytes: bytes, filename: filename);
       if (!mounted) return;
+      if (ok) {
+        HapticsService.instance.mediumImpact();
+      }
 
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
@@ -899,6 +914,64 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     ),
                                   ),
                                 ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: AppSpacing.lg),
+
+                      // Soft Haptics Preference Card
+                      AppCard(
+                        padding: const EdgeInsets.all(AppSpacing.xl),
+                        semanticsId: 'card_haptics_settings',
+                        semanticsLabel: 'Vibración suave',
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryContainer,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.regular,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.vibration_rounded,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Vibración suave',
+                                    style: textTheme.titleMedium,
+                                  ),
+                                  Text(
+                                    _hapticsEnabled
+                                        ? 'Pulsos táctiles al interactuar con retos, botones y respiración'
+                                        : 'Desactivada en toda la app',
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: AppColors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Semantics(
+                              identifier: 'switch_haptics_enabled',
+                              label: 'Activar vibración suave',
+                              toggled: _hapticsEnabled,
+                              child: Switch(
+                                value: _hapticsEnabled,
+                                activeThumbColor: AppColors.onPrimary,
+                                activeTrackColor: AppColors.primary,
+                                onChanged: _toggleHaptics,
                               ),
                             ),
                           ],

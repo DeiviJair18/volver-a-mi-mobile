@@ -9,6 +9,7 @@ import '../../models/conversation.dart';
 import '../../models/message.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/chat_provider.dart';
+import '../../services/haptics_service.dart';
 import '../../widgets/app_gradient_background.dart';
 import '../../widgets/mascot_widget.dart';
 
@@ -419,7 +420,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
                                                       color:
                                                           AppColors.onSurface,
                                                     ),
-                                                onPressed: () => _send(label),
+                                                onPressed: () {
+                                                  HapticsService.instance
+                                                      .selectionClick();
+                                                  _send(label);
+                                                },
                                               ),
                                             );
                                           }).toList(),
@@ -649,9 +654,16 @@ class _ChatHistorySheet extends StatelessWidget {
               )
             else if (conversations.isEmpty)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 28),
+                padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Column(
                   children: [
+                    const MascotWidget(
+                      variant: MascotVariant.welcome,
+                      mood: MascotMood.sleepy,
+                      size: 72,
+                      animate: false,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
                     Text(
                       'Aún no tienes conversaciones guardadas.',
                       textAlign: TextAlign.center,
