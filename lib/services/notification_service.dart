@@ -240,6 +240,7 @@ class NotificationService {
         channelDescription:
             'Recordatorio amable para leer tu mensaje del día y registrar cómo te sientes.',
         icon: 'ic_stat_mascot',
+        largeIcon: DrawableResourceAndroidBitmap('ic_notification_mascot'),
         color: Color(0xFF5B5CE6),
         importance: Importance.defaultImportance,
         priority: Priority.defaultPriority,
@@ -303,6 +304,7 @@ class NotificationService {
         channelDescription:
             'Avisos cuando el creador publica una frase del día, una lección o un video/post compartido hoy.',
         icon: 'ic_stat_mascot',
+        largeIcon: DrawableResourceAndroidBitmap('ic_notification_mascot'),
         color: Color(0xFF5B5CE6),
         importance: Importance.high,
         priority: Priority.high,
