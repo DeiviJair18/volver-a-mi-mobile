@@ -127,35 +127,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   }
 
   Future<void> _reportPost() async {
-    final controller = TextEditingController();
     final reason = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Reportar publicación'),
-        content: TextField(
-          controller: controller,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            hintText: 'Describe brevemente el motivo del reporte...',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final text = controller.text.trim();
-              if (text.length < 3) return;
-              Navigator.of(ctx).pop(text);
-            },
-            child: const Text('Reportar'),
-          ),
-        ],
-      ),
+      builder: (_) => const _PostDetailReportDialog(),
     );
-    controller.dispose();
 
     if (reason == null || !mounted) return;
     final err = await context.read<CommunityProvider>().reportPost(
@@ -725,6 +700,58 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         ),
         ),
       ),
+    );
+  }
+}
+
+class _PostDetailReportDialog extends StatefulWidget {
+  const _PostDetailReportDialog();
+
+  @override
+  State<_PostDetailReportDialog> createState() =>
+      _PostDetailReportDialogState();
+}
+
+class _PostDetailReportDialogState extends State<_PostDetailReportDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final text = _controller.text.trim();
+    if (text.length < 3) return;
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).pop(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Reportar publicación'),
+      content: TextField(
+        controller: _controller,
+        maxLines: 3,
+        decoration: const InputDecoration(
+          hintText: 'Describe brevemente el motivo del reporte...',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            FocusScope.of(context).unfocus();
+            Navigator.of(context).pop();
+          },
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Reportar'),
+        ),
+      ],
     );
   }
 }

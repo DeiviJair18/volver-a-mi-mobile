@@ -1198,6 +1198,30 @@ void main() {
       expect(find.text('¿Estoy buscando respuesta o alivio?'), findsOneWidget);
       expect(find.text('Puedo esperar hasta mañana y releer'), findsOneWidget);
 
+      // Edit first reminder safely (verifies dialog controller lifecycle)
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.identifier == 'btn_sos_edit_reminder_0',
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final editField = find.descendant(
+        of: find.byWidgetPredicate(
+          (w) =>
+              w is Semantics &&
+              w.properties.identifier == 'input_sos_edit_reminder',
+        ),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(editField, 'Prefiero elegir mi tranquilidad hoy');
+      await tester.tap(find.text('Guardar'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Prefiero elegir mi tranquilidad hoy'), findsOneWidget);
+
       // Step 3: closing actions
       final next2 = find.text('Continuar');
       await tester.ensureVisible(next2);

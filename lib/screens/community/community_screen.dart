@@ -108,45 +108,10 @@ class _CommunityScreenState extends State<CommunityScreen> {
   }
 
   Future<void> _openReportDialog(PostModel post) async {
-    final reasonController = TextEditingController();
     final reason = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Reportar publicación'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Cuéntanos brevemente por qué esta publicación podría afectar el espacio seguro.',
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: reasonController,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                hintText: 'Ej. Contenido irrespetuoso o spam...',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final text = reasonController.text.trim();
-              if (text.length < 3) return;
-              Navigator.of(ctx).pop(text);
-            },
-            child: const Text('Enviar reporte'),
-          ),
-        ],
-      ),
+      builder: (_) => const _ReportPostDialog(),
     );
-    reasonController.dispose();
 
     if (reason == null || !mounted) return;
     final error = await context.read<CommunityProvider>().reportPost(
@@ -720,6 +685,67 @@ class _PostCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ReportPostDialog extends StatefulWidget {
+  const _ReportPostDialog();
+
+  @override
+  State<_ReportPostDialog> createState() => _ReportPostDialogState();
+}
+
+class _ReportPostDialogState extends State<_ReportPostDialog> {
+  final _reasonController = TextEditingController();
+
+  @override
+  void dispose() {
+    _reasonController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final text = _reasonController.text.trim();
+    if (text.length < 3) return;
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).pop(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Reportar publicación'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Cuéntanos brevemente por qué esta publicación podría afectar el espacio seguro.',
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _reasonController,
+            maxLines: 3,
+            decoration: const InputDecoration(
+              hintText: 'Ej. Contenido irrespetuoso o spam...',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            FocusScope.of(context).unfocus();
+            Navigator.of(context).pop();
+          },
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Enviar reporte'),
+        ),
+      ],
     );
   }
 }

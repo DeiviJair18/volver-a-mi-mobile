@@ -168,38 +168,10 @@ class _SosPauseScreenState extends State<SosPauseScreen> {
 
   Future<void> _editReminder(int index) async {
     HapticsService.instance.selectionClick();
-    final controller = TextEditingController(text: _reminders[index]);
     final updated = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Personalizar recordatorio'),
-        content: Semantics(
-          identifier: 'input_sos_edit_reminder',
-          label: 'Texto del recordatorio',
-          textField: true,
-          child: TextField(
-            controller: controller,
-            maxLength: 120,
-            maxLines: 2,
-            autofocus: true,
-            decoration: const InputDecoration(
-              hintText: 'Escribe una frase que te ayude a pausar...',
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
+      builder: (_) => _EditReminderDialog(initialText: _reminders[index]),
     );
-    controller.dispose();
 
     if (updated != null && updated.isNotEmpty && mounted) {
       HapticsService.instance.lightImpact();
@@ -736,6 +708,71 @@ class _SosPauseScreenState extends State<SosPauseScreen> {
             color: AppColors.primary,
           ),
           onPressed: _openUnsentLetter,
+        ),
+      ],
+    );
+  }
+}
+
+class _EditReminderDialog extends StatefulWidget {
+  const _EditReminderDialog({required this.initialText});
+
+  final String initialText;
+
+  @override
+  State<_EditReminderDialog> createState() => _EditReminderDialogState();
+}
+
+class _EditReminderDialogState extends State<_EditReminderDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialText);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).pop(_controller.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Personalizar recordatorio'),
+      content: Semantics(
+        identifier: 'input_sos_edit_reminder',
+        label: 'Texto del recordatorio',
+        textField: true,
+        child: TextField(
+          controller: _controller,
+          maxLength: 120,
+          maxLines: 2,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submit(),
+          decoration: const InputDecoration(
+            hintText: 'Escribe una frase que te ayude a pausar...',
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            FocusScope.of(context).unfocus();
+            Navigator.of(context).pop();
+          },
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('Guardar'),
         ),
       ],
     );
