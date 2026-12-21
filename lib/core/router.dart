@@ -20,6 +20,8 @@ import '../screens/onboarding/onboarding_start_date_screen.dart';
 import '../screens/onboarding/onboarding_story_screen.dart';
 import '../screens/onboarding/onboarding_transition_screen.dart';
 import '../screens/profile/profile_screen.dart';
+import '../screens/sos/sos_pause_screen.dart';
+import '../screens/sos/unsent_letter_screen.dart';
 import '../screens/story/story_book_screen.dart';
 import '../widgets/app_gradient_background.dart';
 import '../widgets/mascot_widget.dart';
@@ -106,6 +108,14 @@ GoRouter createAppRouter(AuthProvider authProvider) {
                   GoRoute(
                     path: 'challenges',
                     builder: (context, state) => const ChallengesScreen(),
+                  ),
+                  GoRoute(
+                    path: 'sos',
+                    builder: (context, state) => const SosPauseScreen(),
+                  ),
+                  GoRoute(
+                    path: 'unsent-letter',
+                    builder: (context, state) => const UnsentLetterScreen(),
                   ),
                   GoRoute(
                     path: 'story',

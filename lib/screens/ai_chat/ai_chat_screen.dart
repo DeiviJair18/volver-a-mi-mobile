@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -12,6 +13,7 @@ import '../../providers/chat_provider.dart';
 import '../../services/haptics_service.dart';
 import '../../widgets/app_gradient_background.dart';
 import '../../widgets/mascot_widget.dart';
+import '../sos/sos_pause_screen.dart';
 
 class AiChatScreen extends StatefulWidget {
   const AiChatScreen({super.key, this.autoLoad = true});
@@ -309,33 +311,101 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 child: Column(
                   children: [
                     Padding(
-                      padding: const EdgeInsets.only(top: 14, bottom: 8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.tertiaryContainer,
-                          borderRadius: BorderRadius.circular(AppRadii.pill),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.auto_awesome_rounded,
-                              size: 16,
-                              color: AppColors.onTertiaryContainer,
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.pageMargin,
+                        14,
+                        AppSpacing.pageMargin,
+                        8,
+                      ),
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 6,
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Te acompaño según tu historia',
-                              style: textTheme.labelSmall?.copyWith(
-                                color: AppColors.onTertiaryContainer,
+                            decoration: BoxDecoration(
+                              color: AppColors.tertiaryContainer,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
                               ),
                             ),
-                          ],
-                        ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.auto_awesome_rounded,
+                                  size: 16,
+                                  color: AppColors.onTertiaryContainer,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Te acompaño según tu historia',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: AppColors.onTertiaryContainer,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Semantics(
+                            identifier: 'btn_chat_sos',
+                            label: 'Abrir Pausa SOS antes de escribirle',
+                            button: true,
+                            child: Material(
+                              color: AppColors.softPeach,
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
+                              ),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.pill,
+                                ),
+                                onTap: () {
+                                  HapticsService.instance.lightImpact();
+                                  final router = GoRouter.maybeOf(context);
+                                  if (router != null) {
+                                    router.push('/home/sos');
+                                  } else {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => const SosPauseScreen(),
+                                      ),
+                                    );
+                                  }
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.pause_circle_outline_rounded,
+                                        size: 15,
+                                        color: AppColors.onSecondary,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        'Pausa SOS',
+                                        style: textTheme.labelSmall?.copyWith(
+                                          color: AppColors.onSecondary,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     Expanded(

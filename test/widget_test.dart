@@ -21,6 +21,7 @@ import 'package:volver_a_mi_mobile/providers/chat_provider.dart';
 import 'package:volver_a_mi_mobile/providers/home_provider.dart';
 import 'package:volver_a_mi_mobile/providers/inspiration_provider.dart';
 import 'package:volver_a_mi_mobile/providers/story_provider.dart';
+import 'package:volver_a_mi_mobile/providers/unsent_letter_provider.dart';
 import 'package:volver_a_mi_mobile/screens/ai_chat/ai_chat_screen.dart';
 import 'package:volver_a_mi_mobile/screens/auth/login_screen.dart';
 import 'package:volver_a_mi_mobile/screens/auth/register_screen.dart';
@@ -30,6 +31,8 @@ import 'package:volver_a_mi_mobile/screens/inspiration/inspiration_player_screen
 import 'package:volver_a_mi_mobile/screens/inspiration/inspiration_screen.dart';
 import 'package:volver_a_mi_mobile/screens/onboarding/onboarding_start_date_screen.dart';
 import 'package:volver_a_mi_mobile/screens/profile/profile_screen.dart';
+import 'package:volver_a_mi_mobile/screens/sos/sos_pause_screen.dart';
+import 'package:volver_a_mi_mobile/screens/sos/unsent_letter_screen.dart';
 import 'package:volver_a_mi_mobile/screens/story/story_book_screen.dart';
 import 'package:volver_a_mi_mobile/services/auth_service.dart';
 import 'package:volver_a_mi_mobile/services/chat_service.dart';
@@ -39,6 +42,7 @@ import 'package:volver_a_mi_mobile/services/inspiration_service.dart';
 import 'package:volver_a_mi_mobile/services/notification_service.dart';
 import 'package:volver_a_mi_mobile/services/onboarding_service.dart';
 import 'package:volver_a_mi_mobile/services/story_service.dart';
+import 'package:volver_a_mi_mobile/services/unsent_letter_service.dart';
 import 'package:volver_a_mi_mobile/widgets/mascot_widget.dart';
 
 void main() {
@@ -1108,4 +1112,203 @@ void main() {
       emitFeedback: false,
     );
   });
+
+  test(
+    'UnsentLetterService persists letters isolated per userId and deletes cleanly',
+    () async {
+      final store = MemorySecureKeyValueStore();
+      final service = UnsentLetterService(store: store);
+
+      final savedU1 = await service.saveLetter(
+        userId: 101,
+        title: 'Para soltar hoy',
+        content: 'Hoy decido elegir mi calma antes que escribirte.',
+      );
+      await service.saveLetter(
+        userId: 202,
+        content: 'Carta privada de otro usuario.',
+      );
+
+      final u1Letters = await service.loadLetters(userId: 101);
+      final u2Letters = await service.loadLetters(userId: 202);
+
+      expect(u1Letters.length, 1);
+      expect(u1Letters.first.title, 'Para soltar hoy');
+      expect(u2Letters.length, 1);
+      expect(u2Letters.first.content, 'Carta privada de otro usuario.');
+
+      await service.deleteLetter(userId: 101, letterId: savedU1.id);
+      expect(await service.loadLetters(userId: 101), isEmpty);
+      expect((await service.loadLetters(userId: 202)).length, 1);
+    },
+  );
+
+  testWidgets(
+    'SosPauseScreen walks through 3 steps and navigates to UnsentLetterScreen',
+    (WidgetTester tester) async {
+      final apiClient = buildTestApiClient();
+      final authProvider = AuthProvider(
+        authService: AuthService(apiClient),
+        onboardingService: OnboardingService(apiClient),
+        initialStatus: AuthStatus.authenticated,
+        initialUser: const UserModel(
+          id: 7,
+          name: 'Valeria QA',
+          email: 'qa@volverami.local',
+          daysSinceStart: 5,
+          daysUntilStart: 0,
+          hasOnboarding: true,
+        ),
+      );
+      final letterProvider = UnsentLetterProvider(
+        UnsentLetterService(store: MemorySecureKeyValueStore()),
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<UnsentLetterProvider>.value(
+              value: letterProvider,
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const SosPauseScreen(autoStartTimer: false),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Pausa SOS'), findsOneWidget);
+      expect(find.text('01:00'), findsOneWidget);
+
+      // Switch to 3 minutes
+      await tester.tap(find.text('3 minutos'));
+      await tester.pump();
+      expect(find.text('03:00'), findsOneWidget);
+
+      // Step 2: 3 quick reminders
+      final next1 = find.text('Continuar con mis recordatorios');
+      await tester.ensureVisible(next1);
+      await tester.tap(next1);
+      await tester.pumpAndSettle();
+
+      expect(find.text('¿Esto me dará paz mañana?'), findsOneWidget);
+      expect(find.text('¿Estoy buscando respuesta o alivio?'), findsOneWidget);
+      expect(find.text('Puedo esperar hasta mañana y releer'), findsOneWidget);
+
+      // Step 3: closing actions
+      final next2 = find.text('Continuar');
+      await tester.ensureVisible(next2);
+      await tester.tap(next2);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ya me siento más en calma'), findsOneWidget);
+      expect(find.text('Escribir lo que siento aquí'), findsOneWidget);
+
+      await tester.tap(find.text('Escribir lo que siento aquí'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(UnsentLetterScreen), findsOneWidget);
+      expect(find.text('Carta que no se envía'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'UnsentLetterScreen supports release-and-discard, save, read, and delete',
+    (WidgetTester tester) async {
+      final apiClient = buildTestApiClient();
+      final authProvider = AuthProvider(
+        authService: AuthService(apiClient),
+        onboardingService: OnboardingService(apiClient),
+        initialStatus: AuthStatus.authenticated,
+        initialUser: const UserModel(
+          id: 9,
+          name: 'Valeria QA',
+          email: 'qa@volverami.local',
+          daysSinceStart: 5,
+          daysUntilStart: 0,
+          hasOnboarding: true,
+        ),
+      );
+      final letterService = UnsentLetterService(
+        store: MemorySecureKeyValueStore(),
+      );
+      final letterProvider = UnsentLetterProvider(letterService);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<UnsentLetterProvider>.value(
+              value: letterProvider,
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const UnsentLetterScreen(autoLoad: false),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      // 1) Release and discard clears text without persisting
+      final contentField = find.descendant(
+        of: find.byWidgetPredicate(
+          (w) =>
+              w is Semantics && w.properties.identifier == 'input_letter_content',
+        ),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(contentField, 'Solo quiero soltar esto ahora.');
+      await tester.pump();
+
+      final releaseBtn = find.text('Soltar y borrar');
+      await tester.ensureVisible(releaseBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(releaseBtn);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+
+      expect(letterProvider.letters, isEmpty);
+      expect(find.text('Solo quiero soltar esto ahora.'), findsNothing);
+
+      // 2) Save privately -> appears in Guardadas
+      final titleField = find.descendant(
+        of: find.byWidgetPredicate(
+          (w) =>
+              w is Semantics && w.properties.identifier == 'input_letter_title',
+        ),
+        matching: find.byType(TextField),
+      );
+      await tester.ensureVisible(titleField);
+      await tester.pumpAndSettle();
+      await tester.enterText(titleField, 'Cierre tranquilo');
+      await tester.enterText(
+        contentField,
+        'Gracias por lo aprendido, pero hoy elijo seguir adelante.',
+      );
+      await tester.pump();
+
+      final saveBtn = find.text('Guardar en privado');
+      await tester.ensureVisible(saveBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+
+      expect(letterProvider.letters.length, 1);
+      expect(find.text('Guardadas (1)'), findsOneWidget);
+      expect(find.text('Cierre tranquilo'), findsOneWidget);
+
+      // 3) Delete with confirmation -> returns to empty state
+      await tester.tap(find.byIcon(Icons.delete_outline_rounded));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Eliminar'));
+      await tester.pumpAndSettle();
+
+      expect(letterProvider.letters, isEmpty);
+      expect(find.text('Aún no tienes cartas guardadas'), findsOneWidget);
+    },
+  );
 }

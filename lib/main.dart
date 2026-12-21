@@ -13,6 +13,7 @@ import 'providers/community_provider.dart';
 import 'providers/home_provider.dart';
 import 'providers/inspiration_provider.dart';
 import 'providers/story_provider.dart';
+import 'providers/unsent_letter_provider.dart';
 import 'services/auth_service.dart';
 import 'services/chat_service.dart';
 import 'services/community_service.dart';
@@ -22,6 +23,7 @@ import 'services/inspiration_service.dart';
 import 'services/notification_service.dart';
 import 'services/onboarding_service.dart';
 import 'services/story_service.dart';
+import 'services/unsent_letter_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -120,6 +122,9 @@ class _VolverAMiAppState extends State<VolverAMiApp> {
         ),
         ChangeNotifierProvider<StoryProvider>(
           create: (_) => StoryProvider(widget.storyService),
+        ),
+        ChangeNotifierProvider<UnsentLetterProvider>(
+          create: (_) => UnsentLetterProvider(UnsentLetterService()),
         ),
       ],
       child: MaterialApp.router(

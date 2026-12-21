@@ -15,11 +15,13 @@ import '../../providers/community_provider.dart';
 import '../../providers/home_provider.dart';
 import '../../providers/inspiration_provider.dart';
 import '../../providers/story_provider.dart';
+import '../../providers/unsent_letter_provider.dart';
 import '../../services/haptics_service.dart';
 import '../../services/notification_service.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/app_gradient_background.dart';
+import '../sos/unsent_letter_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.autoLoad = true});
@@ -422,6 +424,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     context.read<CommunityProvider>().reset();
     context.read<InspirationProvider>().reset();
     context.read<StoryProvider>().reset();
+    context.read<UnsentLetterProvider>().reset();
     await context.read<AuthProvider>().logout();
   }
 
@@ -449,12 +452,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (confirmed != true || !mounted) return;
     final auth = context.read<AuthProvider>();
+    final deletedUserId = auth.user?.id;
     context.read<HomeProvider>().reset();
     context.read<ChallengesProvider>().reset();
     context.read<ChatProvider>().reset();
     context.read<CommunityProvider>().reset();
     context.read<InspirationProvider>().reset();
     context.read<StoryProvider>().reset();
+    await context.read<UnsentLetterProvider>().clearUserLetters(
+      userId: deletedUserId,
+    );
     final ok = await auth.deleteAccount();
     if (!mounted) return;
     if (!ok && auth.errorMessage != null) {
@@ -973,6 +980,68 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 activeTrackColor: AppColors.primary,
                                 onChanged: _toggleHaptics,
                               ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      const SizedBox(height: AppSpacing.lg),
+
+                      // Private Unsent Letter Access Card
+                      AppCard(
+                        padding: const EdgeInsets.all(AppSpacing.xl),
+                        semanticsId: 'card_profile_unsent_letter',
+                        semanticsLabel: 'Carta que no se envía',
+                        onTap: () {
+                          HapticsService.instance.lightImpact();
+                          final router = GoRouter.maybeOf(context);
+                          if (router != null) {
+                            router.push('/home/unsent-letter');
+                          } else {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const UnsentLetterScreen(),
+                              ),
+                            );
+                          }
+                        },
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: AppColors.softPeach,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.regular,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.mail_outline_rounded,
+                                color: AppColors.onSecondary,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Carta que no se envía',
+                                    style: textTheme.titleMedium,
+                                  ),
+                                  Text(
+                                    'Espacio privado en este teléfono · Nunca se envía',
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: AppColors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              color: AppColors.primary,
                             ),
                           ],
                         ),

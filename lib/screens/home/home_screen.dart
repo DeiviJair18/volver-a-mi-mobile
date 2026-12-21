@@ -23,6 +23,7 @@ import '../../widgets/app_gradient_background.dart';
 import '../../widgets/mascot_widget.dart';
 import '../../widgets/mood_pill.dart';
 import '../inspiration/inspiration_player_screen.dart';
+import '../sos/sos_pause_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, this.autoLoad = true});
@@ -1397,6 +1398,74 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               ],
                             ),
                           ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: AppSpacing.md),
+
+                  // Quick Access: "Pausa SOS / Antes de escribirle"
+                  AppCard(
+                    borderRadius: AppRadii.lg,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    color: AppColors.softPeach.withValues(alpha: 0.72),
+                    semanticsId: 'card_quick_sos',
+                    semanticsLabel: 'Pausa SOS: antes de escribirle',
+                    onTap: () {
+                      HapticsService.instance.lightImpact();
+                      final router = GoRouter.maybeOf(context);
+                      if (router != null) {
+                        router.push('/home/sos');
+                      } else {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const SosPauseScreen(),
+                          ),
+                        );
+                      }
+                    },
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: const BoxDecoration(
+                            color: AppColors.surfaceLowest,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.pause_circle_outline_rounded,
+                            color: AppColors.onSecondary,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Pausa SOS · Antes de escribirle',
+                                style: textTheme.titleMedium?.copyWith(
+                                  color: AppColors.onSecondary,
+                                ),
+                              ),
+                              Text(
+                                'Respira 60 s y elige con calma antes de enviar un mensaje',
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: AppColors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppColors.onSecondary,
                         ),
                       ],
                     ),
