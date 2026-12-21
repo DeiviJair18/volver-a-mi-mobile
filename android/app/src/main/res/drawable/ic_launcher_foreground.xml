@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="12"
+        android:translateY="14"
+        android:scaleX="0.7"
+        android:scaleY="0.7">
+        <!-- Lime 4-point sparkle top-right -->
+        <path
+            android:fillColor="#FFDDF15B"
+            android:pathData="M100,15 L102.6,22.4 L110,25 L102.6,27.6 L100,35 L97.4,27.6 L90,25 L97.4,22.4 Z" />
+        <!-- Tiny white sparkle top-left -->
+        <path
+            android:fillColor="#EEFFFFFF"
+            android:pathData="M20,28 L21.4,31.6 L25,33 L21.4,34.4 L20,38 L18.6,34.4 L15,33 L18.6,31.6 Z" />
+
+        <!-- Left ear -->
+        <path
+            android:fillColor="#FFFBF8F1"
+            android:strokeColor="#FFEDE6FF"
+            android:strokeWidth="2.4"
+            android:pathData="M38,30m-12,0a12,12 0,1 1,24 0a12,12 0,1 1,-24 0" />
+        <path
+            android:fillColor="#FFEDE6FF"
+            android:pathData="M38,30m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+
+        <!-- Right ear -->
+        <path
+            android:fillColor="#FFFBF8F1"
+            android:strokeColor="#FFEDE6FF"
+            android:strokeWidth="2.4"
+            android:pathData="M82,30m-12,0a12,12 0,1 1,24 0a12,12 0,1 1,-24 0" />
+        <path
+            android:fillColor="#FFEDE6FF"
+            android:pathData="M82,30m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+
+        <!-- Chubby rounded cream body -->
+        <path
+            android:fillColor="#FFFBF8F1"
+            android:strokeColor="#FFEDE6FF"
+            android:strokeWidth="2.4"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M28,66 C28,45 41,26 60,26 C79,26 92,45 92,66 C92,84 80,95 60,95 C40,95 28,84 28,66 Z" />
+
+        <!-- Lavender belly patch -->
+        <path
+            android:fillColor="#FFEDE6FF"
+            android:pathData="M42,74 a18,14 0,1 0,36 0 a18,14 0,1 0,-36 0 Z" />
+
+        <!-- Rosy peach cheeks -->
+        <path
+            android:fillColor="#99F69D73"
+            android:pathData="M35.5,56 a5.5,3.2 0,1 0,11 0 a5.5,3.2 0,1 0,-11 0 Z" />
+        <path
+            android:fillColor="#99F69D73"
+            android:pathData="M73.5,56 a5.5,3.2 0,1 0,11 0 a5.5,3.2 0,1 0,-11 0 Z" />
+
+        <!-- Peaceful happy closed eyes -->
+        <path
+            android:strokeColor="#FF484458"
+            android:strokeWidth="2.8"
+            android:strokeLineCap="round"
+            android:pathData="M43.5,50.5 C45.8,54 50.2,54 52.5,50.5" />
+        <path
+            android:strokeColor="#FF484458"
+            android:strokeWidth="2.8"
+            android:strokeLineCap="round"
+            android:pathData="M67.5,50.5 C69.8,54 74.2,54 76.5,50.5" />
+
+        <!-- Serene smile -->
+        <path
+            android:strokeColor="#FF484458"
+            android:strokeWidth="2.6"
+            android:strokeLineCap="round"
+            android:pathData="M55.5,56.5 C57.4,59.2 62.6,59.2 64.5,56.5" />
+    </group>
+</vector>

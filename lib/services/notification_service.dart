@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -103,7 +104,7 @@ class NotificationService {
     _ensureTimezones();
 
     const androidSettings = AndroidInitializationSettings(
-      '@mipmap/ic_launcher',
+      'ic_stat_mascot',
     );
     const darwinSettings = DarwinInitializationSettings(
       requestAlertPermission: false,
@@ -238,6 +239,8 @@ class NotificationService {
         'Recordatorio diario',
         channelDescription:
             'Recordatorio amable para leer tu mensaje del día y registrar cómo te sientes.',
+        icon: 'ic_stat_mascot',
+        color: Color(0xFF5B5CE6),
         importance: Importance.defaultImportance,
         priority: Priority.defaultPriority,
       ),
@@ -299,6 +302,8 @@ class NotificationService {
         'Contenido diario del creador',
         channelDescription:
             'Avisos cuando el creador publica una frase del día, una lección o un video/post compartido hoy.',
+        icon: 'ic_stat_mascot',
+        color: Color(0xFF5B5CE6),
         importance: Importance.high,
         priority: Priority.high,
       ),

@@ -111,49 +111,90 @@ class _InspirationScreenState extends State<InspirationScreen> {
           backgroundColor: Colors.transparent,
           body: Column(
           children: [
-            // Curved Indigo/Lavender Header
+            // Curved Indigo/Lavender Header with Mascot
             CurvedGradientHeader(
-              padding: const EdgeInsets.fromLTRB(16, 10, 20, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              padding: const EdgeInsets.fromLTRB(16, 10, 18, 22),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Row(
-                    children: [
-                      Semantics(
-                        identifier: 'btn_back_inspiration',
-                        label: 'Volver a Inicio',
-                        button: true,
-                        child: IconButton(
-                          onPressed: () => context.pop(),
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.white.withValues(
-                              alpha: 0.2,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Semantics(
+                              identifier: 'btn_back_inspiration',
+                              label: 'Volver a Inicio',
+                              button: true,
+                              child: IconButton(
+                                onPressed: () => context.pop(),
+                                style: IconButton.styleFrom(
+                                  backgroundColor: Colors.white.withValues(
+                                    alpha: 0.2,
+                                  ),
+                                  foregroundColor: AppColors.onPrimary,
+                                ),
+                                icon: const Icon(Icons.arrow_back_rounded),
+                              ),
                             ),
-                            foregroundColor: AppColors.onPrimary,
-                          ),
-                          icon: const Icon(Icons.arrow_back_rounded),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Canales y Videos',
+                                style: textTheme.headlineLarge?.copyWith(
+                                  color: AppColors.onPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Canales y Videos',
-                          style: textTheme.headlineLarge?.copyWith(
-                            color: AppColors.onPrimary,
+                        const SizedBox(height: 8),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: Text(
+                            'Videos, TikToks y cuentas recomendadas para acompañarte.',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: AppColors.onPrimary.withValues(
+                                alpha: 0.92,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: Text(
-                      'Videos, TikToks y cuentas recomendadas de distintas redes para acompañarte.',
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: AppColors.onPrimary.withValues(alpha: 0.9),
-                      ),
+                        if (items.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          Padding(
+                            padding: const EdgeInsets.only(left: 8),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadii.pill,
+                                ),
+                              ),
+                              child: Text(
+                                '${items.length} ${items.length == 1 ? 'recurso recomendado' : 'recursos recomendados'}',
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: AppColors.onPrimary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
+                  ),
+                  const SizedBox(width: 8),
+                  const MascotWidget(
+                    variant: MascotVariant.homeCorner,
+                    mood: MascotMood.happy,
+                    size: 66,
+                    animate: false,
                   ),
                 ],
               ),
@@ -369,6 +410,7 @@ class _MediaResourceCard extends StatelessWidget {
                     Image.network(
                       item.thumbnailUrl!.trim(),
                       fit: BoxFit.cover,
+                      alignment: const Alignment(0, -0.35),
                       errorBuilder: (_, _, _) => _ThumbnailPlaceholder(
                         isVideo: isVideo,
                         platform: platform,
@@ -378,6 +420,43 @@ class _MediaResourceCard extends StatelessWidget {
                     _ThumbnailPlaceholder(
                       isVideo: isVideo,
                       platform: platform,
+                    ),
+                  // Subtle bottom scrim for clean visual depth
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withValues(alpha: 0.12),
+                            Colors.transparent,
+                            Colors.black.withValues(alpha: 0.28),
+                          ],
+                          stops: const [0.0, 0.55, 1.0],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (item.hasEmbed)
+                    Center(
+                      child: Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: AppColors.charcoal.withValues(alpha: 0.72),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppColors.accentLime.withValues(alpha: 0.85),
+                            width: 1.6,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.play_arrow_rounded,
+                          color: AppColors.accentLime,
+                          size: 30,
+                        ),
+                      ),
                     ),
                   Positioned(
                     top: 12,
@@ -538,28 +617,64 @@ class _ThumbnailPlaceholder extends StatelessWidget {
       _ => isVideo ? Icons.play_arrow_rounded : Icons.podcasts_rounded,
     };
 
+    final gradientColors = switch (platform) {
+      'TikTok' => const [Color(0xFF1F1B2E), Color(0xFF472C66)],
+      'Instagram' => const [Color(0xFF6B2D8F), Color(0xFFE07A5F)],
+      'Spotify' => const [Color(0xFF1A3C34), Color(0xFF2B6B57)],
+      _ => isVideo
+          ? const [AppColors.primary, AppColors.tertiary]
+          : const [AppColors.charcoal, Color(0xFF3E4074)],
+    };
+
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: platform == 'TikTok'
-              ? const [AppColors.charcoal, Color(0xFF3A294E)]
-              : isVideo
-              ? const [AppColors.primary, AppColors.tertiary]
-              : const [AppColors.charcoal, Color(0xFF3A3C62)],
+          colors: gradientColors,
         ),
       ),
-      child: Center(
-        child: Container(
-          width: 54,
-          height: 54,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.2),
-            shape: BoxShape.circle,
+      child: Stack(
+        children: [
+          Positioned(
+            top: -18,
+            right: -12,
+            child: Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.08),
+                shape: BoxShape.circle,
+              ),
+            ),
           ),
-          child: Icon(icon, color: AppColors.accentLime, size: 32),
-        ),
+          Positioned(
+            bottom: -24,
+            left: -14,
+            child: Container(
+              width: 96,
+              height: 96,
+              decoration: BoxDecoration(
+                color: AppColors.accentLime.withValues(alpha: 0.08),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+          Center(
+            child: Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.16),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.22),
+                ),
+              ),
+              child: Icon(icon, color: AppColors.accentLime, size: 30),
+            ),
+          ),
+        ],
       ),
     );
   }

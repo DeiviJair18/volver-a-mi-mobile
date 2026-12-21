@@ -59,6 +59,7 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
 
     final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..enableZoom(false)
       ..setBackgroundColor(AppColors.charcoal)
       ..setNavigationDelegate(
         NavigationDelegate(
