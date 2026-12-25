@@ -1,0 +1,6 @@
+# Copia este archivo como android/key.properties (ignorado por Git)
+# y completa con tus credenciales locales del keystore de subida a Google Play.
+storePassword=CAMBIA_ESTA_CONTRASENA_KEYSTORE
+keyPassword=CAMBIA_ESTA_CONTRASENA_CLAVE
+keyAlias=upload
+storeFile=upload-keystore.jks
