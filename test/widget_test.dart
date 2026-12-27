@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1333,6 +1335,64 @@ void main() {
 
       expect(letterProvider.letters, isEmpty);
       expect(find.text('Aún no tienes cartas guardadas'), findsOneWidget);
+    },
+  );
+
+  test(
+    'NotificationService.scheduleWithFallback falls back from exact to inexact and retries without custom icons',
+    () async {
+      // 1) exact_alarms_not_permitted -> falls back to inexactAllowWhileIdle
+      final attemptedModes = <AndroidScheduleMode>[];
+      final fallbackResult = await NotificationService.scheduleWithFallback(
+        preferredMode: AndroidScheduleMode.exactAllowWhileIdle,
+        execute: (mode, {required bool useCustomIcons}) async {
+          attemptedModes.add(mode);
+          if (mode == AndroidScheduleMode.exactAllowWhileIdle) {
+            throw PlatformException(
+              code: 'exact_alarms_not_permitted',
+              message: 'Exact alarms are not permitted',
+            );
+          }
+        },
+      );
+
+      expect(fallbackResult.isSuccess, isTrue);
+      expect(fallbackResult.usedInexactFallback, isTrue);
+      expect(attemptedModes, [
+        AndroidScheduleMode.exactAllowWhileIdle,
+        AndroidScheduleMode.inexactAllowWhileIdle,
+      ]);
+
+      // 2) invalid_icon -> retries cleanly with useCustomIcons = false
+      final iconAttempts = <bool>[];
+      final iconFallbackResult = await NotificationService.scheduleWithFallback(
+        preferredMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        initialUseCustomIcons: true,
+        execute: (mode, {required bool useCustomIcons}) async {
+          iconAttempts.add(useCustomIcons);
+          if (useCustomIcons) {
+            throw PlatformException(
+              code: 'invalid_icon',
+              message: 'The resource ic_stat_mascot could not be found.',
+            );
+          }
+        },
+      );
+
+      expect(iconFallbackResult.isSuccess, isTrue);
+      expect(iconAttempts, [true, false]);
+
+      // 3) Unexpected error exposes specific code instead of masking as permissions
+      final errorResult = await NotificationService.scheduleWithFallback(
+        preferredMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        execute: (mode, {required bool useCustomIcons}) async {
+          throw PlatformException(code: 'scheduler_busy', message: 'Busy');
+        },
+      );
+
+      expect(errorResult.isSuccess, isFalse);
+      expect(errorResult.failureReason, NotificationFailureReason.unknown);
+      expect(errorResult.errorMessage, contains('scheduler_busy'));
     },
   );
 }

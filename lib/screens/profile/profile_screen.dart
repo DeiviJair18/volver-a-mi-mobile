@@ -93,27 +93,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _updatingReminder = true);
 
     if (enabled) {
-      final ok = await NotificationService.instance.scheduleDailyReminder(
+      final result = await NotificationService.instance.scheduleDailyReminder(
         hour: _reminderSettings.hour,
         minute: _reminderSettings.minute,
       );
       if (!mounted) return;
       setState(() {
         _updatingReminder = false;
-        if (ok) {
+        if (result.isSuccess) {
           _reminderSettings = _reminderSettings.copyWith(enabled: true);
         }
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            ok
-                ? 'Recordatorio diario programado para las ${_reminderSettings.formattedTime}.'
-                : 'No se pudo activar el recordatorio. Verifica los permisos de notificación.',
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              result.isSuccess
+                  ? 'Recordatorio diario programado para las ${_reminderSettings.formattedTime}.'
+                  : (result.errorMessage ??
+                        'No se pudo activar el recordatorio. Intenta nuevamente.'),
+            ),
+            backgroundColor: result.isSuccess
+                ? AppColors.onSurface
+                : AppColors.error,
           ),
-          backgroundColor: ok ? AppColors.onSurface : AppColors.error,
-        ),
-      );
+        );
     } else {
       await NotificationService.instance.cancelDailyReminder(
         keepHour: _reminderSettings.hour,
@@ -148,21 +153,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _reminderSettings = updated);
 
     if (updated.enabled) {
-      final ok = await NotificationService.instance.scheduleDailyReminder(
+      final result = await NotificationService.instance.scheduleDailyReminder(
         hour: updated.hour,
         minute: updated.minute,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            ok
-                ? 'Hora actualizada a las ${updated.formattedTime}.'
-                : 'No se pudo reprogramar la notificación.',
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              result.isSuccess
+                  ? 'Hora actualizada a las ${updated.formattedTime}.'
+                  : (result.errorMessage ??
+                        'No se pudo reprogramar la notificación.'),
+            ),
+            backgroundColor: result.isSuccess
+                ? AppColors.onSurface
+                : AppColors.error,
           ),
-          backgroundColor: ok ? AppColors.onSurface : AppColors.error,
-        ),
-      );
+        );
     } else {
       await NotificationService.instance.cancelDailyReminder(
         keepHour: updated.hour,

@@ -1,11 +1,43 @@
 import 'dart:async';
-import 'dart:ui' show Color;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
+
+enum NotificationFailureReason {
+  permissionDenied,
+  exactAlarmsNotPermitted,
+  invalidIcon,
+  initializationFailed,
+  unknown,
+}
+
+class NotificationScheduleResult {
+  const NotificationScheduleResult.success({this.usedInexactFallback = false})
+    : isSuccess = true,
+      failureReason = null,
+      errorMessage = null;
+
+  const NotificationScheduleResult.failure({
+    required this.failureReason,
+    required this.errorMessage,
+  }) : isSuccess = false,
+       usedInexactFallback = false;
+
+  final bool isSuccess;
+  final bool usedInexactFallback;
+  final NotificationFailureReason? failureReason;
+  final String? errorMessage;
+}
+
+typedef DailyScheduleExecutor =
+    Future<void> Function(
+      AndroidScheduleMode mode, {
+      required bool useCustomIcons,
+    });
 
 class NotificationTapTarget {
   const NotificationTapTarget({required this.kind, this.itemId});
@@ -66,6 +98,10 @@ class NotificationService {
   static const String _prefLastNotifiedMediaIdKey =
       'volver_a_mi_last_notified_media_id';
 
+  static const String _smallIconName = 'ic_stat_mascot';
+  static const String _largeIconName = 'ic_notification_mascot';
+  static const Color _accentColor = Color(0xFF5B5CE6);
+
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   final StreamController<NotificationTapTarget> _tapController =
@@ -73,6 +109,7 @@ class NotificationService {
 
   NotificationTapTarget? _pendingTapTarget;
   bool _initialized = false;
+  bool _useCustomNotificationIcons = true;
   bool _timezonesInitialized = false;
 
   Stream<NotificationTapTarget> get onNotificationTap => _tapController.stream;
@@ -98,22 +135,58 @@ class NotificationService {
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
-  Future<void> initialize() async {
-    if (_initialized || !isPlatformSupported) return;
+  void _logDebug(String message) {
+    if (kDebugMode) {
+      debugPrint('[NotificationService] $message');
+    }
+  }
+
+  Future<bool> initialize() async {
+    if (_initialized) return true;
+    if (!isPlatformSupported) return true;
 
     _ensureTimezones();
 
-    const androidSettings = AndroidInitializationSettings(
-      'ic_stat_mascot',
-    );
     const darwinSettings = DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
       requestSoundPermission: false,
     );
 
-    const initSettings = InitializationSettings(
-      android: androidSettings,
+    final initializedWithMascot = await _tryInitializeWithIcon(
+      _smallIconName,
+      darwinSettings,
+    );
+
+    if (initializedWithMascot) {
+      _useCustomNotificationIcons = true;
+      _initialized = true;
+      await _captureLaunchPayload();
+      return true;
+    }
+
+    // Fallback to launcher icon if custom drawable was stripped or unavailable.
+    final initializedWithLauncher = await _tryInitializeWithIcon(
+      '@mipmap/ic_launcher',
+      darwinSettings,
+    );
+
+    if (initializedWithLauncher) {
+      _useCustomNotificationIcons = false;
+      _initialized = true;
+      await _captureLaunchPayload();
+      return true;
+    }
+
+    return false;
+  }
+
+  Future<bool> _tryInitializeWithIcon(
+    String androidIcon,
+    DarwinInitializationSettings darwinSettings,
+  ) async {
+    final initSettings = InitializationSettings(
+      android: AndroidInitializationSettings(androidIcon),
       iOS: darwinSettings,
     );
 
@@ -124,7 +197,15 @@ class NotificationService {
           dispatchTapPayload(response.payload);
         },
       );
+      return true;
+    } catch (e) {
+      _logDebug('initialize($androidIcon) failed: $e');
+      return false;
+    }
+  }
 
+  Future<void> _captureLaunchPayload() async {
+    try {
       final launchDetails = await _plugin.getNotificationAppLaunchDetails();
       if (launchDetails?.didNotificationLaunchApp == true) {
         final payload = launchDetails?.notificationResponse?.payload;
@@ -133,10 +214,8 @@ class NotificationService {
           _pendingTapTarget = target;
         }
       }
-
-      _initialized = true;
-    } catch (_) {
-      // Keep app stable on environments without native notification channels.
+    } catch (e) {
+      _logDebug('getNotificationAppLaunchDetails failed: $e');
     }
   }
 
@@ -166,7 +245,8 @@ class NotificationService {
 
   Future<bool> requestPermission() async {
     if (!isPlatformSupported) return true;
-    await initialize();
+    final ready = await initialize();
+    if (!ready) return false;
 
     try {
       if (defaultTargetPlatform == TargetPlatform.android) {
@@ -174,6 +254,10 @@ class NotificationService {
             .resolvePlatformSpecificImplementation<
               AndroidFlutterLocalNotificationsPlugin
             >();
+        final alreadyEnabled = await androidPlugin?.areNotificationsEnabled();
+        if (alreadyEnabled == true) {
+          return true;
+        }
         final granted = await androidPlugin?.requestNotificationsPermission();
         return granted ?? true;
       }
@@ -190,16 +274,152 @@ class NotificationService {
         );
         return granted ?? true;
       }
-    } catch (_) {
+    } catch (e) {
+      _logDebug('requestPermission failed: $e');
       return false;
     }
 
     return true;
   }
 
-  Future<bool> scheduleDailyReminder({
+  NotificationDetails _buildDailyReminderDetails({
+    required bool useCustomIcons,
+  }) {
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        'volver_a_mi_daily_reminder',
+        'Recordatorio diario',
+        channelDescription:
+            'Recordatorio amable para leer tu mensaje del día y registrar cómo te sientes.',
+        icon: useCustomIcons ? _smallIconName : null,
+        largeIcon: useCustomIcons
+            ? const DrawableResourceAndroidBitmap(_largeIconName)
+            : null,
+        color: _accentColor,
+        importance: Importance.defaultImportance,
+        priority: Priority.defaultPriority,
+      ),
+      iOS: const DarwinNotificationDetails(),
+    );
+  }
+
+  NotificationDetails _buildAdminUpdateDetails({required bool useCustomIcons}) {
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        'volver_a_mi_admin_updates',
+        'Contenido diario del creador',
+        channelDescription:
+            'Avisos cuando el creador publica una frase del día, una lección o un video/post compartido hoy.',
+        icon: useCustomIcons ? _smallIconName : null,
+        largeIcon: useCustomIcons
+            ? const DrawableResourceAndroidBitmap(_largeIconName)
+            : null,
+        color: _accentColor,
+        importance: Importance.high,
+        priority: Priority.high,
+      ),
+      iOS: const DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: true,
+      ),
+    );
+  }
+
+  /// Executes a schedule call with automatic fallback from `exactAllowWhileIdle`
+  /// to `inexactAllowWhileIdle` if Android throws `exact_alarms_not_permitted`,
+  /// and retries without custom icons if a release build lacks custom drawables.
+  @visibleForTesting
+  static Future<NotificationScheduleResult> scheduleWithFallback({
+    required DailyScheduleExecutor execute,
+    AndroidScheduleMode preferredMode =
+        AndroidScheduleMode.inexactAllowWhileIdle,
+    bool initialUseCustomIcons = true,
+    void Function(String message)? onDebugLog,
+  }) async {
+    var mode = preferredMode;
+    var useCustomIcons = initialUseCustomIcons;
+    var usedInexactFallback = false;
+
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        await execute(mode, useCustomIcons: useCustomIcons);
+        return NotificationScheduleResult.success(
+          usedInexactFallback: usedInexactFallback,
+        );
+      } on PlatformException catch (e) {
+        onDebugLog?.call(
+          'zonedSchedule PlatformException(code=${e.code}, mode=$mode, customIcons=$useCustomIcons)',
+        );
+        final codeLower = e.code.toLowerCase();
+        final msgLower = (e.message ?? '').toLowerCase();
+
+        final isExactDenied =
+            codeLower.contains('exact_alarms_not_permitted') ||
+            msgLower.contains('exact_alarms_not_permitted') ||
+            msgLower.contains('schedule_exact_alarm');
+
+        if (isExactDenied &&
+            mode != AndroidScheduleMode.inexactAllowWhileIdle) {
+          mode = AndroidScheduleMode.inexactAllowWhileIdle;
+          usedInexactFallback = true;
+          continue;
+        }
+
+        final isIconIssue =
+            codeLower.contains('invalid_icon') ||
+            codeLower.contains('invalid_large_icon') ||
+            msgLower.contains('ic_stat_mascot') ||
+            msgLower.contains('ic_notification_mascot');
+
+        if (isIconIssue && useCustomIcons) {
+          useCustomIcons = false;
+          continue;
+        }
+
+        if (isExactDenied) {
+          return const NotificationScheduleResult.failure(
+            failureReason: NotificationFailureReason.exactAlarmsNotPermitted,
+            errorMessage:
+                'Android bloqueó la programación de alarmas. Revisa el ahorro de batería para Volver a Mí.',
+          );
+        }
+
+        if (isIconIssue) {
+          return const NotificationScheduleResult.failure(
+            failureReason: NotificationFailureReason.invalidIcon,
+            errorMessage:
+                'No se encontró el ícono de notificación en esta versión. Actualiza o reinstala la app.',
+          );
+        }
+
+        return NotificationScheduleResult.failure(
+          failureReason: NotificationFailureReason.unknown,
+          errorMessage:
+              'No se pudo programar el recordatorio (${e.code}). Intenta nuevamente.',
+        );
+      } catch (e) {
+        onDebugLog?.call('zonedSchedule unexpected error: $e');
+        return const NotificationScheduleResult.failure(
+          failureReason: NotificationFailureReason.unknown,
+          errorMessage:
+              'Ocurrió un error interno al programar el recordatorio. Intenta nuevamente.',
+        );
+      }
+    }
+
+    return const NotificationScheduleResult.failure(
+      failureReason: NotificationFailureReason.unknown,
+      errorMessage:
+          'No se pudo programar el recordatorio tras reintentar. Intenta nuevamente.',
+    );
+  }
+
+  Future<NotificationScheduleResult> scheduleDailyReminder({
     required int hour,
     required int minute,
+    AndroidScheduleMode preferredMode =
+        AndroidScheduleMode.inexactAllowWhileIdle,
   }) async {
     final settings = ReminderSettings(
       enabled: true,
@@ -209,17 +429,31 @@ class NotificationService {
 
     if (!isPlatformSupported) {
       await _saveSettings(settings);
-      return true;
+      return const NotificationScheduleResult.success();
     }
 
-    await initialize();
+    final initialized = await initialize();
+    if (!initialized) {
+      return const NotificationScheduleResult.failure(
+        failureReason: NotificationFailureReason.initializationFailed,
+        errorMessage:
+            'No se pudo inicializar el servicio de notificaciones en este dispositivo.',
+      );
+    }
+
     final granted = await requestPermission();
     if (!granted) {
-      return false;
+      return const NotificationScheduleResult.failure(
+        failureReason: NotificationFailureReason.permissionDenied,
+        errorMessage:
+            'Permiso de notificaciones denegado. Actívalo en Ajustes de Android para Volver a Mí.',
+      );
     }
 
     _ensureTimezones();
     final location = _resolveLocalLocation();
+    tz.setLocalLocation(location);
+
     final now = tz.TZDateTime.now(location);
     var scheduled = tz.TZDateTime(
       location,
@@ -233,38 +467,36 @@ class NotificationService {
       scheduled = scheduled.add(const Duration(days: 1));
     }
 
-    const details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        'volver_a_mi_daily_reminder',
-        'Recordatorio diario',
-        channelDescription:
-            'Recordatorio amable para leer tu mensaje del día y registrar cómo te sientes.',
-        icon: 'ic_stat_mascot',
-        largeIcon: DrawableResourceAndroidBitmap('ic_notification_mascot'),
-        color: Color(0xFF5B5CE6),
-        importance: Importance.defaultImportance,
-        priority: Priority.defaultPriority,
-      ),
-      iOS: DarwinNotificationDetails(),
+    final result = await scheduleWithFallback(
+      preferredMode: preferredMode,
+      initialUseCustomIcons: _useCustomNotificationIcons,
+      onDebugLog: _logDebug,
+      execute: (mode, {required bool useCustomIcons}) async {
+        final details = _buildDailyReminderDetails(
+          useCustomIcons: useCustomIcons,
+        );
+        await _plugin.zonedSchedule(
+          id: _dailyReminderId,
+          title: 'Volver a Mí · Tu pausa de hoy',
+          body:
+              'Tómate un minuto para leer tu mensaje del día y registrar cómo te sientes.',
+          scheduledDate: scheduled,
+          notificationDetails: details,
+          payload: 'quote',
+          androidScheduleMode: mode,
+          matchDateTimeComponents: DateTimeComponents.time,
+        );
+        if (!useCustomIcons) {
+          _useCustomNotificationIcons = false;
+        }
+      },
     );
 
-    try {
-      await _plugin.zonedSchedule(
-        id: _dailyReminderId,
-        title: 'Volver a Mí · Tu pausa de hoy',
-        body:
-            'Tómate un minuto para leer tu mensaje del día y registrar cómo te sientes.',
-        scheduledDate: scheduled,
-        notificationDetails: details,
-        payload: 'quote',
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        matchDateTimeComponents: DateTimeComponents.time,
-      );
+    if (result.isSuccess) {
       await _saveSettings(settings);
-      return true;
-    } catch (_) {
-      return false;
     }
+
+    return result;
   }
 
   Future<void> cancelDailyReminder({int? keepHour, int? keepMinute}) async {
@@ -280,8 +512,8 @@ class NotificationService {
     await initialize();
     try {
       await _plugin.cancel(id: _dailyReminderId);
-    } catch (_) {
-      // Ignore cancel errors on unsupported runtimes.
+    } catch (e) {
+      _logDebug('cancelDailyReminder failed: $e');
     }
   }
 
@@ -292,42 +524,44 @@ class NotificationService {
     String? payload,
   }) async {
     if (!isPlatformSupported) return false;
-    await initialize();
+    final ready = await initialize();
+    if (!ready) return false;
 
     final granted = await requestPermission();
     if (!granted) return false;
 
-    const details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        'volver_a_mi_admin_updates',
-        'Contenido diario del creador',
-        channelDescription:
-            'Avisos cuando el creador publica una frase del día, una lección o un video/post compartido hoy.',
-        icon: 'ic_stat_mascot',
-        largeIcon: DrawableResourceAndroidBitmap('ic_notification_mascot'),
-        color: Color(0xFF5B5CE6),
-        importance: Importance.high,
-        priority: Priority.high,
-      ),
-      iOS: DarwinNotificationDetails(
-        presentAlert: true,
-        presentBadge: true,
-        presentSound: true,
-      ),
-    );
-
-    try {
-      await _plugin.show(
-        id: id,
-        title: title,
-        body: body,
-        notificationDetails: details,
-        payload: payload,
-      );
-      return true;
-    } catch (_) {
-      return false;
+    for (final useCustom in [
+      _useCustomNotificationIcons,
+      if (_useCustomNotificationIcons) false,
+    ]) {
+      try {
+        await _plugin.show(
+          id: id,
+          title: title,
+          body: body,
+          notificationDetails: _buildAdminUpdateDetails(
+            useCustomIcons: useCustom,
+          ),
+          payload: payload,
+        );
+        if (!useCustom) {
+          _useCustomNotificationIcons = false;
+        }
+        return true;
+      } on PlatformException catch (e) {
+        _logDebug('showInstantNotification failed (custom=$useCustom): ${e.code}');
+        final codeLower = e.code.toLowerCase();
+        if (!(codeLower.contains('invalid_icon') ||
+            codeLower.contains('invalid_large_icon'))) {
+          return false;
+        }
+      } catch (e) {
+        _logDebug('showInstantNotification unexpected error: $e');
+        return false;
+      }
     }
+
+    return false;
   }
 
   Future<void> notifyIfNewAdminContent({
@@ -404,8 +638,8 @@ class NotificationService {
           );
         }
       }
-    } catch (_) {
-      // Keep dashboard smooth even if preferences/notifications fail.
+    } catch (e) {
+      _logDebug('notifyIfNewAdminContent error: $e');
     }
   }
 
