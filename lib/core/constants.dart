@@ -1,8 +1,12 @@
+import 'package:flutter/foundation.dart';
+
 class AppConstants {
   AppConstants._();
 
   static const String productionApiBaseUrl =
       'https://volverami.duckdns.org/api';
+  static const String localAndroidApiBaseUrl = 'http://10.0.2.2:8000/api';
+  static const String localDesktopApiBaseUrl = 'http://127.0.0.1:8000/api';
   static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
   static const String googleClientId = String.fromEnvironment(
     'GOOGLE_CLIENT_ID',
@@ -20,11 +24,20 @@ class AppConstants {
     return googleClientId.trim();
   }
 
+  /// - Explicit `--dart-define=API_BASE_URL=...` always wins.
+  /// - Release builds (`flutter build appbundle --release`) always default to production HTTPS.
+  /// - Debug builds (Play in Android Studio / emulator) default to local Laravel.
   static String get apiBaseUrl {
     if (_envBaseUrl.trim().isNotEmpty) {
       return _envBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     }
-    return productionApiBaseUrl;
+    if (kReleaseMode) {
+      return productionApiBaseUrl;
+    }
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return localAndroidApiBaseUrl;
+    }
+    return localDesktopApiBaseUrl;
   }
 
   static const String tokenStorageKey = 'volver_a_mi_sanctum_token';
