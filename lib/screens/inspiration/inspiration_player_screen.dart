@@ -45,14 +45,35 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
             box-shadow: none !important;
             margin: 0 !important;
           }
-          .Header, .Footer, .SocialProof, .Feedback {
+          .Header, .Footer, .SocialProof, .Feedback, .HoverCard {
             display: none !important;
           }
         `;
         document.head.appendChild(style);
       }
+      // Hide only the redundant bottom "View more on Instagram" text bar without touching media.
+      var links = document.querySelectorAll('a');
+      for (var i = 0; i < links.length; i++) {
+        var txt = (links[i].textContent || '').trim().toLowerCase();
+        if (
+          txt === 'view more on instagram' ||
+          txt === 'ver más en instagram' ||
+          txt === 'ver mas en instagram'
+        ) {
+          var parent = links[i].parentElement;
+          if (parent && parent.children.length <= 2 && !parent.querySelector('img, video')) {
+            parent.style.display = 'none';
+          } else {
+            links[i].style.display = 'none';
+          }
+        }
+      }
     })();
   ''';
+
+  static const String _mobileChromeUserAgent =
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 '
+      '(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
 
   WebViewController? _controller;
   bool _isLoading = true;
@@ -92,17 +113,20 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
     final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..enableZoom(false)
+      ..setUserAgent(_mobileChromeUserAgent)
       ..setBackgroundColor(isInstagram ? Colors.white : AppColors.charcoal)
       ..setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: (request) {
-            // Allow the initial embed load/redirects, then block outbound clicks
-            // away from /embed so only "Abrir en Instagram" leaves the app.
+            // Allow the initial embed load/redirects. Once loaded, if Meta forces
+            // "Watch on Instagram" (no inline video available), open the app externally
+            // instead of loading an Instagram login wall inside our WebView.
             if (isInstagram && _hasLoadedOnce && request.isMainFrame) {
               final next = request.url.toLowerCase();
               final isEmbedFrame =
                   next.contains('instagram.com') && next.contains('/embed');
               if (!isEmbedFrame) {
+                _openExternalLink();
                 return NavigationDecision.prevent;
               }
             }
