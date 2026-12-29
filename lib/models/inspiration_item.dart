@@ -38,6 +38,11 @@ class InspirationItemModel {
   bool get isChannel => type == 'channel';
   bool get hasEmbed => embedUrl != null && embedUrl!.trim().isNotEmpty;
   bool get isInstagram => platformLabel == 'Instagram';
+  bool get isInstagramPost {
+    if (!isInstagram) return false;
+    final path = (Uri.tryParse((url ?? '').trim())?.path ?? '').toLowerCase();
+    return path.startsWith('/p/');
+  }
 
   String get externalButtonLabel {
     final platform = platformLabel;

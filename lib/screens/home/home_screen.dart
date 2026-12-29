@@ -1131,10 +1131,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                                       .withValues(alpha: 0.72),
                                                   shape: BoxShape.circle,
                                                 ),
-                                                child: const Icon(
-                                                  Icons.play_arrow_rounded,
+                                                child: Icon(
+                                                  mediaItem.isInstagramPost
+                                                      ? Icons.photo_outlined
+                                                      : Icons
+                                                            .play_arrow_rounded,
                                                   color: AppColors.accentLime,
-                                                  size: 20,
+                                                  size:
+                                                      mediaItem.isInstagramPost
+                                                      ? 17
+                                                      : 20,
                                                 ),
                                               ),
                                             ),
