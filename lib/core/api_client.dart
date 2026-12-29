@@ -1,5 +1,7 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'constants.dart';
@@ -90,7 +92,11 @@ class ApiClient {
     required this._tokenStorage,
     Dio? dio,
     this._onUnauthorized,
-  }) : _dio =
+    String? countryCode,
+  }) : _countryCode = resolveDeviceCountryCode(
+         overrideCountryCode: countryCode,
+       ),
+       _dio =
            dio ??
            Dio(
              BaseOptions(
@@ -98,15 +104,20 @@ class ApiClient {
                connectTimeout: const Duration(seconds: 15),
                receiveTimeout: const Duration(seconds: 45),
                sendTimeout: const Duration(seconds: 15),
-               headers: const {
+               headers: {
                  'Accept': 'application/json',
                  'Content-Type': 'application/json',
+                 'X-Country-Code': resolveDeviceCountryCode(
+                   overrideCountryCode: countryCode,
+                 ),
                },
              ),
            ) {
+    _dio.options.headers.putIfAbsent('X-Country-Code', () => _countryCode);
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          options.headers.putIfAbsent('X-Country-Code', () => _countryCode);
           final token = await _tokenStorage.readToken();
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
@@ -131,11 +142,30 @@ class ApiClient {
     );
   }
 
+  static String resolveDeviceCountryCode({String? overrideCountryCode}) {
+    if (overrideCountryCode != null) {
+      return overrideCountryCode.trim().toUpperCase();
+    }
+    try {
+      final code =
+          WidgetsBinding.instance.platformDispatcher.locale.countryCode ?? '';
+      return code.trim().toUpperCase();
+    } catch (_) {
+      return (PlatformDispatcher.instance.locale.countryCode ?? '')
+          .trim()
+          .toUpperCase();
+    }
+  }
+
   final Dio _dio;
   final TokenStorage _tokenStorage;
+  final String _countryCode;
   VoidCallback? _onUnauthorized;
 
   TokenStorage get tokenStorage => _tokenStorage;
+  String get countryCode => _countryCode;
+  Map<String, dynamic> get defaultHeaders =>
+      Map<String, dynamic>.unmodifiable(_dio.options.headers);
 
   void setUnauthorizedHandler(VoidCallback? callback) {
     _onUnauthorized = callback;

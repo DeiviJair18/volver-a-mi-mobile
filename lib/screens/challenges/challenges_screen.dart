@@ -24,7 +24,7 @@ class _ChallengesScreenState extends State<ChallengesScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final userId = context.read<AuthProvider>().user?.id;
-      context.read<ChallengesProvider>().load(userId: userId);
+      context.read<ChallengesProvider>().load(userId: userId, force: true);
     });
   }
 
@@ -258,14 +258,126 @@ class _ChallengesScreenState extends State<ChallengesScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text('Plan de 15 días', style: textTheme.titleMedium),
-                      Text(
-                        'Toca un día para actualizar',
-                        style: textTheme.labelSmall?.copyWith(
-                          color: AppColors.onSurfaceVariant,
+                      if (challenges.isLoading)
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.primary,
+                          ),
+                        )
+                      else
+                        Text(
+                          'Toca un día para actualizar',
+                          style: textTheme.labelSmall?.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                          ),
                         ),
-                      ),
                     ],
                   ),
+                  if (challenges.isPersonalized) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Semantics(
+                          identifier: 'badge_personalized_challenges',
+                          label: 'Retos adaptados a tu historia',
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryContainer.withValues(
+                                alpha: 0.85,
+                              ),
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
+                              ),
+                              border: Border.all(
+                                color: AppColors.primary.withValues(
+                                  alpha: 0.18,
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.auto_awesome_rounded,
+                                  size: 13,
+                                  color: AppColors.primary,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'Adaptados a tu historia',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: AppColors.onPrimaryContainer,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const Spacer(),
+                        Semantics(
+                          identifier: 'btn_regenerate_challenges',
+                          label: 'Actualizar retos según tu historia',
+                          button: true,
+                          child: TextButton.icon(
+                            onPressed: challenges.isRegenerating
+                                ? null
+                                : () async {
+                                    HapticsService.instance.lightImpact();
+                                    final ok = await challenges.regenerate();
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context)
+                                      ..hideCurrentSnackBar()
+                                      ..showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            ok
+                                                ? 'Actualizamos tus retos según tu etapa actual.'
+                                                : (challenges.errorMessage ??
+                                                      'No pudimos actualizar los retos ahora.'),
+                                          ),
+                                        ),
+                                      );
+                                  },
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              foregroundColor: AppColors.primary,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                            ),
+                            icon: challenges.isRegenerating
+                                ? const SizedBox(
+                                    width: 12,
+                                    height: 12,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 1.8,
+                                      color: AppColors.primary,
+                                    ),
+                                  )
+                                : const Icon(Icons.refresh_rounded, size: 15),
+                            label: Text(
+                              challenges.isRegenerating
+                                  ? 'Actualizando...'
+                                  : 'Renovar',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.md),
 
                   GridView.builder(

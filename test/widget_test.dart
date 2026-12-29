@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +38,7 @@ import 'package:volver_a_mi_mobile/screens/sos/sos_pause_screen.dart';
 import 'package:volver_a_mi_mobile/screens/sos/unsent_letter_screen.dart';
 import 'package:volver_a_mi_mobile/screens/story/story_book_screen.dart';
 import 'package:volver_a_mi_mobile/services/auth_service.dart';
+import 'package:volver_a_mi_mobile/services/challenges_service.dart';
 import 'package:volver_a_mi_mobile/services/chat_service.dart';
 import 'package:volver_a_mi_mobile/services/daily_progress_service.dart';
 import 'package:volver_a_mi_mobile/services/haptics_service.dart';
@@ -716,11 +718,14 @@ void main() {
         find.text(
           'Si esta publicación pide iniciar sesión, puedes abrirla en la app.',
         ),
-        findsOneWidget,
+        findsNothing,
       );
 
-      final aspectRatio = tester.widget<AspectRatio>(find.byType(AspectRatio));
-      expect(aspectRatio.aspectRatio, closeTo(9 / 16, 0.001));
+      final embeddedSemantics = find.byWidgetPredicate(
+        (w) =>
+            w is Semantics && w.properties.identifier == 'view_embedded_media',
+      );
+      expect(embeddedSemantics, findsOneWidget);
     },
   );
 
@@ -1393,6 +1398,201 @@ void main() {
       expect(errorResult.isSuccess, isFalse);
       expect(errorResult.failureReason, NotificationFailureReason.unknown);
       expect(errorResult.errorMessage, contains('scheduler_busy'));
+    },
+  );
+
+  test(
+    'ApiClient sets uppercase X-Country-Code header by default and on requests',
+    () async {
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
+      Map<String, dynamic>? capturedHeaders;
+
+      final apiClient = ApiClient(
+        tokenStorage: MemoryTokenStorage(),
+        dio: dio,
+        countryCode: 'pe',
+      );
+
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            capturedHeaders = Map<String, dynamic>.from(options.headers);
+            handler.resolve(
+              Response<dynamic>(
+                requestOptions: options,
+                statusCode: 200,
+                data: {'status': 'ok'},
+              ),
+            );
+          },
+        ),
+      );
+
+      expect(apiClient.countryCode, 'PE');
+      expect(apiClient.defaultHeaders['X-Country-Code'], 'PE');
+
+      await apiClient.get('/health');
+      expect(capturedHeaders?['X-Country-Code'], 'PE');
+    },
+  );
+
+  testWidgets(
+    'AiChatScreen automatically scrolls to the latest message when opened',
+    (WidgetTester tester) async {
+      final apiClient = buildTestApiClient();
+      final authProvider = AuthProvider(
+        authService: AuthService(apiClient),
+        onboardingService: OnboardingService(apiClient),
+        initialStatus: AuthStatus.authenticated,
+        initialUser: const UserModel(
+          id: 9,
+          name: 'Mateo QA',
+          email: 'mateo@volverami.local',
+          hasOnboarding: true,
+        ),
+      );
+
+      final longHistory = List<MessageModel>.generate(
+        24,
+        (i) => MessageModel(
+          id: i + 1,
+          conversationId: 50,
+          role: i.isEven ? 'user' : 'assistant',
+          content: i == 0
+              ? 'Mensaje antiguo #1 que debe quedar arriba fuera de vista.'
+              : i == 23
+              ? 'Último mensaje reciente #24 visible al abrir el chat.'
+              : 'Mensaje intermedio número ${i + 1} de la conversación de prueba para llenar el alto.',
+          createdAt: DateTime(2026, 12, 20, 10, i),
+        ),
+      );
+
+      final longConv = ConversationModel(
+        id: 50,
+        title: 'Charla larga',
+        updatedAt: DateTime(2026, 12, 20, 10, 23),
+        latestMessage: longHistory.last,
+      );
+
+      final chatProvider = ChatProvider(
+        ChatService(apiClient),
+        initialConversations: [longConv],
+        initialActiveConversation: longConv,
+        initialMessages: longHistory,
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<ChatProvider>.value(value: chatProvider),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const AiChatScreen(autoLoad: false),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Último mensaje reciente #24 visible al abrir el chat.'),
+        findsOneWidget,
+      );
+      final scrollable = tester.state<ScrollableState>(
+        find.byType(Scrollable).first,
+      );
+      expect(scrollable.position.pixels, greaterThan(0));
+      expect(
+        scrollable.position.pixels,
+        closeTo(scrollable.position.maxScrollExtent, 2.0),
+      );
+    },
+  );
+
+  testWidgets(
+    'ChallengesProvider syncs personalized AI challenges and ChallengesScreen shows subtle badge',
+    (WidgetTester tester) async {
+      final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api'));
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            if (options.path == '/challenges' && options.method == 'GET') {
+              handler.resolve(
+                Response<dynamic>(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'source': 'ai',
+                    'data': List.generate(
+                      15,
+                      (i) => {
+                        'id': 100 + i,
+                        'day_number': i + 1,
+                        'title': i == 0
+                            ? 'Reto hecho a tu medida'
+                            : 'Paso personalizado ${i + 1}',
+                        'description':
+                            'Acción adaptada a lo que estás viviendo hoy.',
+                        'is_completed': i == 0,
+                        'source': 'ai',
+                      },
+                    ),
+                  },
+                ),
+              );
+              return;
+            }
+            handler.next(options);
+          },
+        ),
+      );
+
+      final apiClient = ApiClient(
+        tokenStorage: MemoryTokenStorage(),
+        dio: dio,
+        countryCode: 'PE',
+      );
+      final authProvider = AuthProvider(
+        authService: AuthService(apiClient),
+        onboardingService: OnboardingService(apiClient),
+        initialStatus: AuthStatus.authenticated,
+        initialUser: const UserModel(
+          id: 12,
+          name: 'Lucía QA',
+          email: 'lucia@volverami.local',
+          daysSinceStart: 1,
+          daysUntilStart: 0,
+          hasOnboarding: true,
+        ),
+      );
+      final challengesProvider = ChallengesProvider(
+        service: ChallengesService(apiClient),
+        enablePersistence: false,
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: authProvider),
+            ChangeNotifierProvider<ChallengesProvider>.value(
+              value: challengesProvider,
+            ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: const ChallengesScreen(),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(challengesProvider.isPersonalized, isTrue);
+      expect(challengesProvider.isCompleted(1), isTrue);
+      expect(find.text('Adaptados a tu historia'), findsOneWidget);
+      expect(find.text('Reto hecho a tu medida'), findsWidgets);
     },
   );
 }

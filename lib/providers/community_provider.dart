@@ -149,6 +149,7 @@ class CommunityProvider extends ChangeNotifier {
     required String content,
     required bool isAnonymous,
   }) async {
+    _errorMessage = null;
     try {
       final comment = await _service.addComment(
         postId: postId,
@@ -167,6 +168,10 @@ class CommunityProvider extends ChangeNotifier {
       return comment;
     } on ApiException catch (e) {
       _errorMessage = e.message;
+      notifyListeners();
+      return null;
+    } catch (_) {
+      _errorMessage = 'No pudimos publicar tu comentario.';
       notifyListeners();
       return null;
     }

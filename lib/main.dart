@@ -15,6 +15,7 @@ import 'providers/inspiration_provider.dart';
 import 'providers/story_provider.dart';
 import 'providers/unsent_letter_provider.dart';
 import 'services/auth_service.dart';
+import 'services/challenges_service.dart';
 import 'services/chat_service.dart';
 import 'services/community_service.dart';
 import 'services/daily_progress_service.dart';
@@ -37,6 +38,7 @@ Future<void> main() async {
   final authService = AuthService(apiClient);
   final onboardingService = OnboardingService(apiClient);
   final dailyProgressService = DailyProgressService(apiClient);
+  final challengesService = ChallengesService(apiClient);
   final chatService = ChatService(apiClient);
   final communityService = CommunityService(apiClient);
   final inspirationService = InspirationService(apiClient);
@@ -55,6 +57,7 @@ Future<void> main() async {
     VolverAMiApp(
       authProvider: authProvider,
       dailyProgressService: dailyProgressService,
+      challengesService: challengesService,
       chatService: chatService,
       communityService: communityService,
       inspirationService: inspirationService,
@@ -68,6 +71,7 @@ class VolverAMiApp extends StatefulWidget {
     super.key,
     required this.authProvider,
     required this.dailyProgressService,
+    required this.challengesService,
     required this.chatService,
     required this.communityService,
     required this.inspirationService,
@@ -76,6 +80,7 @@ class VolverAMiApp extends StatefulWidget {
 
   final AuthProvider authProvider;
   final DailyProgressService dailyProgressService;
+  final ChallengesService challengesService;
   final ChatService chatService;
   final CommunityService communityService;
   final InspirationService inspirationService;
@@ -109,7 +114,8 @@ class _VolverAMiAppState extends State<VolverAMiApp> {
           create: (_) => HomeProvider(widget.dailyProgressService),
         ),
         ChangeNotifierProvider<ChallengesProvider>(
-          create: (_) => ChallengesProvider()..load(),
+          create: (_) =>
+              ChallengesProvider(service: widget.challengesService)..load(),
         ),
         ChangeNotifierProvider<ChatProvider>(
           create: (_) => ChatProvider(widget.chatService),

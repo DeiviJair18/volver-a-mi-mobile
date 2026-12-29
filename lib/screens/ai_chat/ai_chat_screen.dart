@@ -49,14 +49,23 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
   final _messageController = TextEditingController();
   final _scrollController = ScrollController();
+  int? _lastSyncedConversationId;
+  int _lastSyncedMessageCount = 0;
 
   @override
   void initState() {
     super.initState();
     if (widget.autoLoad) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        await context.read<ChatProvider>().initializeChat();
+        if (!mounted) return;
+        _scrollToBottom(immediate: true);
+      });
+    } else {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        context.read<ChatProvider>().initializeChat();
+        _scrollToBottom(immediate: true);
       });
     }
   }
@@ -70,10 +79,19 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
   void _scrollToBottom({bool immediate = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scrollController.hasClients) return;
+      if (!mounted || !_scrollController.hasClients) return;
       final target = _scrollController.position.maxScrollExtent;
       if (immediate) {
         _scrollController.jumpTo(target);
+        // Second post-frame check ensures variable-height ListView.builder
+        // settles at the exact bottom when loading long conversations.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_scrollController.hasClients) return;
+          final refinedTarget = _scrollController.position.maxScrollExtent;
+          if ((refinedTarget - _scrollController.offset).abs() > 1.0) {
+            _scrollController.jumpTo(refinedTarget);
+          }
+        });
       } else {
         _scrollController.animateTo(
           target,
@@ -121,6 +139,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
           Navigator.of(context).pop();
           if (chat.activeConversation?.id == conversation.id) return;
           await chat.selectConversation(conversation.id);
+          if (!mounted) return;
           _scrollToBottom(immediate: true);
         },
         onStartNew: () async {
@@ -171,6 +190,20 @@ class _AiChatScreenState extends State<AiChatScreen> {
     final chat = context.watch<ChatProvider>();
     final user = context.watch<AuthProvider>().user;
     final textTheme = Theme.of(context).textTheme;
+
+    final activeConversationId = chat.activeConversation?.id;
+    final messageCount = chat.messages.length;
+    if (messageCount == 0) {
+      _lastSyncedConversationId = activeConversationId;
+      _lastSyncedMessageCount = 0;
+    } else if (_lastSyncedConversationId != activeConversationId ||
+        _lastSyncedMessageCount == 0) {
+      _lastSyncedConversationId = activeConversationId;
+      _lastSyncedMessageCount = messageCount;
+      _scrollToBottom(immediate: true);
+    } else if (_lastSyncedMessageCount != messageCount) {
+      _lastSyncedMessageCount = messageCount;
+    }
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppTheme.lightStatusBar,

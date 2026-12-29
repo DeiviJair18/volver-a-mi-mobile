@@ -59,7 +59,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     if (content.isEmpty || _isSubmittingComment) return;
 
     setState(() => _isSubmittingComment = true);
-    final created = await context.read<CommunityProvider>().addComment(
+    final community = context.read<CommunityProvider>();
+    final created = await community.addComment(
       postId: widget.postId,
       content: content,
       isAnonymous: _commentAnonymous,
@@ -75,6 +76,17 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         );
       }
     });
+
+    if (created == null && community.errorMessage != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(community.errorMessage!),
+            backgroundColor: AppColors.error,
+          ),
+        );
+    }
   }
 
   Future<void> _toggleReaction() async {
