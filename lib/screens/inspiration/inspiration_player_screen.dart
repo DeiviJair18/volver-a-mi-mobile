@@ -44,17 +44,9 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
             border-radius: 0 !important;
             box-shadow: none !important;
             margin: 0 !important;
-            max-width: 100% !important;
           }
-          .Header, .HeaderText, .HeaderCta, .ViewProfileButton,
-          .Footer, .EmbedFooter, .SocialProof, .Feedback,
-          .HoverCard, .Caption, .WatchOnInstagram,
-          a[href*="/accounts/login"], a[data-ios-link] {
+          .Header, .Footer, .SocialProof, .Feedback {
             display: none !important;
-            height: 0 !important;
-            margin: 0 !important;
-            padding: 0 !important;
-            overflow: hidden !important;
           }
         `;
         document.head.appendChild(style);
@@ -64,6 +56,7 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
 
   WebViewController? _controller;
   bool _isLoading = true;
+  bool _hasLoadedOnce = false;
   bool _hasWebError = false;
 
   @override
@@ -86,14 +79,15 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
       return;
     }
 
-    final uri = Uri.tryParse(embedUrl);
+    final isInstagram = widget.item.isInstagram;
+    final normalizedEmbedUrl =
+        isInstagram && !embedUrl.endsWith('/') ? '$embedUrl/' : embedUrl;
+    final uri = Uri.tryParse(normalizedEmbedUrl);
     if (uri == null || !uri.hasScheme) {
       _isLoading = false;
       _hasWebError = true;
       return;
     }
-
-    final isInstagram = widget.item.isInstagram;
 
     final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -102,9 +96,9 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
       ..setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: (request) {
-            // Keep Instagram viewing strictly inside the app; only the explicit
-            // "Abrir en Instagram" button opens the external app/browser.
-            if (isInstagram && request.isMainFrame) {
+            // Allow the initial embed load/redirects, then block outbound clicks
+            // away from /embed so only "Abrir en Instagram" leaves the app.
+            if (isInstagram && _hasLoadedOnce && request.isMainFrame) {
               final next = request.url.toLowerCase();
               final isEmbedFrame =
                   next.contains('instagram.com') && next.contains('/embed');
@@ -123,6 +117,7 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
           },
           onPageFinished: (_) {
             if (!mounted) return;
+            _hasLoadedOnce = true;
             if (isInstagram) {
               _controller?.runJavaScript(_instagramCleanCssJs).catchError((_) {});
             }
