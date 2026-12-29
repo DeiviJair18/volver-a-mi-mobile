@@ -4,4 +4,8 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+
+    <!-- Allow cleartext HTTP only in debug builds so emulator can reach local Laravel (10.0.2.2:8000).
+         Release builds never merge this file and remain HTTPS-only. -->
+    <application android:usesCleartextTraffic="true" />
 </manifest>

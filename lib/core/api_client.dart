@@ -142,9 +142,14 @@ class ApiClient {
     );
   }
 
+  static const String _envCountryCode = String.fromEnvironment('COUNTRY_CODE');
+
   static String resolveDeviceCountryCode({String? overrideCountryCode}) {
     if (overrideCountryCode != null) {
       return overrideCountryCode.trim().toUpperCase();
+    }
+    if (_envCountryCode.trim().isNotEmpty) {
+      return _envCountryCode.trim().toUpperCase();
     }
     try {
       final code =
