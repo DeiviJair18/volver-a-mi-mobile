@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:webview_flutter/webview_flutter.dart';
 import 'package:volver_a_mi_mobile/core/api_client.dart';
 import 'package:volver_a_mi_mobile/core/theme.dart';
 import 'package:volver_a_mi_mobile/models/conversation.dart';
@@ -713,7 +714,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(InspirationPlayerScreen), findsOneWidget);
+      expect(find.byType(WebViewWidget), findsNothing);
       expect(find.text('Abrir en Instagram'), findsOneWidget);
+      expect(find.text('Instagram'), findsWidgets);
+      expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
       expect(
         find.text(
           'Si esta publicación pide iniciar sesión, puedes abrirla en la app.',

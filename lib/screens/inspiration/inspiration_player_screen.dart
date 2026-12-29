@@ -37,6 +37,13 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
   }
 
   void _initController() {
+    // Do not load Instagram's official embed WebView (Meta forces header/footer chrome).
+    // Keep embedded WebView strictly for YouTube, YouTube Shorts and TikTok.
+    if (widget.item.isInstagram) {
+      _isLoading = false;
+      return;
+    }
+
     final embedUrl = widget.item.embedUrl?.trim();
     final canUseWebView =
         !kIsWeb &&
@@ -60,9 +67,7 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
     final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..enableZoom(false)
-      ..setBackgroundColor(
-        widget.item.isInstagram ? Colors.white : AppColors.charcoal,
-      )
+      ..setBackgroundColor(AppColors.charcoal)
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (_) {
@@ -74,17 +79,6 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
           },
           onPageFinished: (_) {
             if (!mounted) return;
-            if (widget.item.isInstagram) {
-              _controller
-                  ?.runJavaScript(
-                    "document.documentElement.style.margin='0';"
-                    "document.body.style.margin='0';"
-                    "document.body.style.padding='0';"
-                    "document.body.style.background='#ffffff';"
-                    "document.body.style.overflowX='hidden';",
-                  )
-                  .catchError((_) {});
-            }
             setState(() {
               _isLoading = false;
             });
@@ -253,25 +247,27 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
                     AppSpacing.pageMargin,
                     AppSpacing.section,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildEmbeddedContainer(context),
-                      const SizedBox(height: AppSpacing.lg),
-                      AppButton(
-                        label: item.externalButtonLabel,
-                        variant: AppButtonVariant.secondary,
-                        semanticsId: 'btn_open_external_media',
-                        semanticsLabel: item.externalButtonLabel,
-                        leading: const Icon(
-                          Icons.open_in_new_rounded,
-                          size: 18,
-                          color: AppColors.primary,
+                  child: item.isInstagram
+                      ? _buildInstagramCard(context)
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildEmbeddedContainer(context),
+                            const SizedBox(height: AppSpacing.lg),
+                            AppButton(
+                              label: item.externalButtonLabel,
+                              variant: AppButtonVariant.secondary,
+                              semanticsId: 'btn_open_external_media',
+                              semanticsLabel: item.externalButtonLabel,
+                              leading: const Icon(
+                                Icons.open_in_new_rounded,
+                                size: 18,
+                                color: AppColors.primary,
+                              ),
+                              onPressed: _openExternalLink,
+                            ),
+                          ],
                         ),
-                        onPressed: _openExternalLink,
-                      ),
-                    ],
-                  ),
                 ),
               ),
             ],
@@ -281,71 +277,278 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
     );
   }
 
-  Widget _buildEmbeddedContainer(BuildContext context) {
+  Widget _buildInstagramCard(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final item = widget.item;
-    final isInstagram = item.isInstagram;
+    final thumbUrl = (item.thumbnailUrl ?? '').trim();
+    final hasThumbnail = thumbUrl.isNotEmpty;
+    final summary = (item.summary ?? '').trim();
+    final showSummary =
+        summary.isNotEmpty &&
+        summary.toLowerCase() != item.title.trim().toLowerCase();
 
-    if (isInstagram) {
-      final screenHeight = MediaQuery.sizeOf(context).height;
-      final cardHeight = (screenHeight * 0.62).clamp(460.0, 580.0);
-
-      final instagramCard = Container(
-        height: cardHeight,
-        width: double.infinity,
+    return Semantics(
+      identifier: 'view_embedded_media',
+      label: 'Tarjeta de Instagram: ${item.title}',
+      child: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFFFFFFFF),
+              Color(0xFFF6F1FF),
+              AppColors.surface,
+            ],
+          ),
           borderRadius: BorderRadius.circular(AppRadii.xl),
           border: Border.all(
-            color: AppColors.outlineVariant.withValues(alpha: 0.7),
+            color: AppColors.primary.withValues(alpha: 0.12),
           ),
           boxShadow: const [
             BoxShadow(
               color: AppColors.softShadow,
-              blurRadius: 20,
-              offset: Offset(0, 10),
+              blurRadius: 24,
+              offset: Offset(0, 12),
             ),
           ],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppRadii.xl - 1),
-          child: Stack(
-            fit: StackFit.expand,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_controller != null && !_hasWebError)
-                WebViewWidget(controller: _controller!)
-              else
-                _buildFallbackPreview(context),
-              if (_controller != null && _isLoading && !_hasWebError)
-                ColoredBox(
-                  color: Colors.white.withValues(alpha: 0.92),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const CircularProgressIndicator(
-                        color: AppColors.primary,
-                        strokeWidth: 2.6,
+              GestureDetector(
+                onTap: _openExternalLink,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: 280,
+                    maxHeight: 380,
+                  ),
+                  child: AspectRatio(
+                    aspectRatio: 4 / 5,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (hasThumbnail)
+                          Image.network(
+                            thumbUrl,
+                            fit: BoxFit.cover,
+                            loadingBuilder: (context, child, progress) {
+                              if (progress == null) return child;
+                              return _buildInstagramPlaceholder(
+                                isLoading: true,
+                              );
+                            },
+                            errorBuilder: (_, _, _) =>
+                                _buildInstagramPlaceholder(),
+                          )
+                        else
+                          _buildInstagramPlaceholder(),
+                        // Subtle gradient scrim for badge and play icon contrast
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.black.withValues(
+                                  alpha: hasThumbnail ? 0.24 : 0.04,
+                                ),
+                                Colors.transparent,
+                                Colors.black.withValues(
+                                  alpha: hasThumbnail ? 0.28 : 0.06,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        // Discrete platform badge
+                        Positioned(
+                          top: 14,
+                          left: 14,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              borderRadius: BorderRadius.circular(
+                                AppRadii.pill,
+                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x18000000),
+                                  blurRadius: 10,
+                                  offset: Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.secondary,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Instagram',
+                                  style: textTheme.labelSmall?.copyWith(
+                                    color: AppColors.onSurface,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        // Subtle centered play/view emblem
+                        Center(
+                          child: Container(
+                            width: 66,
+                            height: 66,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.88),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: Colors.white,
+                                width: 2,
+                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x265B5CE6),
+                                  blurRadius: 18,
+                                  offset: Offset(0, 6),
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.play_arrow_rounded,
+                              color: AppColors.primary,
+                              size: 36,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.xl,
+                  AppSpacing.lg,
+                  AppSpacing.xl,
+                  AppSpacing.xl,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      item.title,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleLarge?.copyWith(
+                        color: AppColors.onSurface,
+                        fontWeight: FontWeight.w700,
+                        height: 1.28,
                       ),
-                      const SizedBox(height: 14),
+                    ),
+                    if (showSummary) ...[
+                      const SizedBox(height: 8),
                       Text(
-                        'Cargando publicación...',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        summary,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodyMedium?.copyWith(
                           color: AppColors.onSurfaceVariant,
+                          height: 1.4,
                         ),
                       ),
                     ],
-                  ),
+                    const SizedBox(height: AppSpacing.lg),
+                    AppButton(
+                      label: item.externalButtonLabel,
+                      variant: AppButtonVariant.primary,
+                      semanticsId: 'btn_open_external_media',
+                      semanticsLabel: item.externalButtonLabel,
+                      leading: const Icon(
+                        Icons.open_in_new_rounded,
+                        size: 18,
+                        color: AppColors.onPrimary,
+                      ),
+                      onPressed: _openExternalLink,
+                    ),
+                  ],
                 ),
+              ),
             ],
           ),
         ),
-      );
+      ),
+    );
+  }
 
-      return Semantics(
-        identifier: 'view_embedded_media',
-        label: 'Reproductor embebido de ${item.title}',
-        child: instagramCard,
-      );
-    }
+  Widget _buildInstagramPlaceholder({bool isLoading = false}) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppColors.primaryContainer,
+            Color(0xFFF6ECFF),
+            AppColors.softPeach,
+          ],
+        ),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(
+            top: -28,
+            right: -24,
+            child: Container(
+              width: 130,
+              height: 130,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.28),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -36,
+            left: -20,
+            child: Container(
+              width: 150,
+              height: 150,
+              decoration: BoxDecoration(
+                color: AppColors.tertiary.withValues(alpha: 0.22),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+          if (isLoading)
+            const Center(
+              child: CircularProgressIndicator(
+                color: AppColors.primary,
+                strokeWidth: 2.4,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmbeddedContainer(BuildContext context) {
+    final item = widget.item;
 
     final mediaSurface = ClipRRect(
       borderRadius: BorderRadius.circular(AppRadii.xl),
@@ -413,7 +616,6 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
 
   Widget _buildFallbackPreview(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final isInstagram = widget.item.isInstagram;
     final platform = widget.item.platformLabel ?? 'su plataforma';
     final message = _hasWebError
         ? 'No pudimos cargar el reproductor embebido.'
@@ -421,15 +623,13 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
 
     return Container(
       padding: const EdgeInsets.all(24),
-      decoration: isInstagram
-          ? const BoxDecoration(color: Colors.white)
-          : const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [AppColors.charcoal, Color(0xFF333457)],
-              ),
-            ),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.charcoal, Color(0xFF333457)],
+        ),
+      ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -437,14 +637,12 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
             width: 58,
             height: 58,
             decoration: BoxDecoration(
-              color: isInstagram
-                  ? AppColors.primaryContainer
-                  : Colors.white.withValues(alpha: 0.14),
+              color: Colors.white.withValues(alpha: 0.14),
               shape: BoxShape.circle,
             ),
-            child: Icon(
+            child: const Icon(
               Icons.play_circle_outline_rounded,
-              color: isInstagram ? AppColors.primary : AppColors.accentLime,
+              color: AppColors.accentLime,
               size: 34,
             ),
           ),
@@ -453,9 +651,7 @@ class _InspirationPlayerScreenState extends State<InspirationPlayerScreen> {
             message,
             textAlign: TextAlign.center,
             style: textTheme.bodyMedium?.copyWith(
-              color: isInstagram
-                  ? AppColors.onSurfaceVariant
-                  : AppColors.onPrimary.withValues(alpha: 0.92),
+              color: AppColors.onPrimary.withValues(alpha: 0.92),
             ),
           ),
         ],
